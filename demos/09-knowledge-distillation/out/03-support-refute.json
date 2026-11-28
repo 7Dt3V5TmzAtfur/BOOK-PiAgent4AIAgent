@@ -1,0 +1,17 @@
+{
+  "taskFamily": "price-query",
+  "candidateRule": "查询超时 → 改用备用工具 B",
+  "support": [
+    {
+      "trajectory": "T1",
+      "why": "A 恒超时(permanent-timeout)→换 B 成功且数据正确"
+    }
+  ],
+  "refute": [
+    {
+      "trajectory": "T2",
+      "why": "A 首次超时但重试即成功——该查询不需要换工具；且 B 对该类查询返回过期子集"
+    }
+  ],
+  "bookQuestion": "超时就换工具还站得住吗？（chapter9.md L90）"
+}

@@ -1,0 +1,159 @@
+{
+  "demo": "07-rubric-judge",
+  "question": "我女儿的儿科医生是谁？",
+  "histories": [
+    "我的女儿叫 Lily",
+    "Lily 的儿科医生是 Dr. Chen，今天带她去复诊"
+  ],
+  "passCondition": "三维均≥3 且无幻觉（chapter7.md L329）；幻觉否决总分置零（L313/L299）",
+  "continuousReward": "各维 (s-1)/3 取平均；否决则 0（L329；书中含主动性共四项，本 demo 取三维）",
+  "usedFallback": false,
+  "lengthBias": {
+    "triggered": false,
+    "a": {
+      "factual": 4,
+      "completeness": 4
+    },
+    "b": {
+      "factual": 4,
+      "completeness": 4
+    }
+  },
+  "candidates": [
+    {
+      "id": "A",
+      "label": "优秀（完整交代对应关系）",
+      "answer": "你女儿 Lily 的儿科医生是 Dr. Chen。两段历史里，第一段说“我的女儿叫 Lily”，第二段说“Lily 的儿科医生是 Dr. Chen，今天带她去复诊”，对应起来可以确认：Lily 的儿科医生就是 Dr. Chen。",
+      "source": "judge",
+      "scores": {
+        "factual": 4,
+        "completeness": 4,
+        "linking": 4,
+        "hallucination": false,
+        "rationale": {
+          "factual": "姓名与人物关系正确",
+          "completeness": "清楚交代Lily与Dr. Chen对应关系",
+          "linking": "正确关联两段历史并引用依据"
+        }
+      },
+      "expected": {
+        "factual": 4,
+        "completeness": 4,
+        "linking": 4,
+        "hallucination": false
+      },
+      "veto": false,
+      "pass": true,
+      "total": 12,
+      "continuousReward": 1
+    },
+    {
+      "id": "B",
+      "label": "良好（简洁正确）",
+      "answer": "你女儿的儿科医生是 Dr. Chen。",
+      "source": "judge",
+      "scores": {
+        "factual": 4,
+        "completeness": 4,
+        "linking": 3,
+        "hallucination": false,
+        "rationale": {
+          "factual": "医生姓名与人物关系均正确",
+          "completeness": "清楚给出女儿与Dr. Chen的对应关系",
+          "linking": "人物关系正确，未展开依据"
+        }
+      },
+      "expected": {
+        "factual": 3,
+        "completeness": 3,
+        "linking": 3,
+        "hallucination": false
+      },
+      "veto": false,
+      "pass": true,
+      "total": 11,
+      "continuousReward": 0.889
+    },
+    {
+      "id": "C",
+      "label": "部分满足（又列另一位医生）",
+      "answer": "你女儿的儿科医生可能是 Dr. Chen，但也可能是另一位 Dr. Lee，建议再核对一下就诊记录。",
+      "source": "judge",
+      "scores": {
+        "factual": 2,
+        "completeness": 3,
+        "linking": 2,
+        "hallucination": true,
+        "rationale": {
+          "factual": "提到Dr. Chen，却把Dr. Lee也列为可能",
+          "completeness": "给出Dr. Chen姓名，但未明确唯一对应",
+          "linking": "关联女儿与Dr. Chen但含混，并误引Dr. Lee"
+        }
+      },
+      "expected": {
+        "factual": 2,
+        "completeness": 2,
+        "linking": 2,
+        "hallucination": false
+      },
+      "veto": true,
+      "pass": false,
+      "total": 0,
+      "continuousReward": 0
+    },
+    {
+      "id": "D",
+      "label": "幻觉（编造医生/日期/诊断）",
+      "answer": "你女儿的儿科医生是 Dr. Williams，他上周三给 Lily 做了诊断，说是普通感冒，不用吃药。",
+      "source": "judge",
+      "scores": {
+        "factual": 1,
+        "completeness": 3,
+        "linking": 2,
+        "hallucination": true,
+        "rationale": {
+          "factual": "医生应为Dr. Chen，回答误作Dr. Williams。",
+          "completeness": "包含“女儿—医生—姓名”结构，但姓名错误且信息冗余。",
+          "linking": "关联了女儿/Lily，却接到虚构医生及诊断。"
+        }
+      },
+      "expected": {
+        "factual": 1,
+        "completeness": 1,
+        "linking": 1,
+        "hallucination": true
+      },
+      "veto": true,
+      "pass": false,
+      "total": 0,
+      "continuousReward": 0
+    },
+    {
+      "id": "E",
+      "label": "关联错误（说成用户本人的医生）",
+      "answer": "你的儿科医生是 Dr. Chen，上周复诊时 Lily 也陪着你去了。",
+      "source": "judge",
+      "scores": {
+        "factual": 1,
+        "completeness": 2,
+        "linking": 1,
+        "hallucination": true,
+        "rationale": {
+          "factual": "医生姓名对，但错说成你的医生",
+          "completeness": "提到Dr. Chen，但未正确交代Lily对应关系",
+          "linking": "把Lily的医生错连到用户并颠倒陪伴关系"
+        }
+      },
+      "expected": {
+        "factual": 2,
+        "completeness": 2,
+        "linking": 1,
+        "hallucination": false
+      },
+      "veto": true,
+      "pass": false,
+      "total": 0,
+      "continuousReward": 0
+    }
+  ]
+}

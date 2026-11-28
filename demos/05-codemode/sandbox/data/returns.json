@@ -1,0 +1,16 @@
+{
+  "returns": [
+    {
+      "returnId": "R1",
+      "orderId": "O1",
+      "productId": "A",
+      "qty": 1
+    },
+    {
+      "returnId": "R2",
+      "orderId": "O3",
+      "productId": "B",
+      "qty": 2
+    }
+  ]
+}

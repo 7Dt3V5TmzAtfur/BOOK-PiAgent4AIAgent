@@ -1,0 +1,29 @@
+{
+  "orders": [
+    {
+      "orderId": "O1",
+      "productId": "A",
+      "qty": 5
+    },
+    {
+      "orderId": "O2",
+      "productId": "A",
+      "qty": 5
+    },
+    {
+      "orderId": "O3",
+      "productId": "B",
+      "qty": 6
+    },
+    {
+      "orderId": "O4",
+      "productId": "C",
+      "qty": 4
+    },
+    {
+      "orderId": "O5",
+      "productId": "C",
+      "qty": 4
+    }
+  ]
+}

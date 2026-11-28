@@ -1,0 +1,41 @@
+{
+  "note": "供人工接手后恢复（书 L580：任务也能从保存的状态恢复）；无时间戳，两次运行逐字节一致",
+  "identity": "agent",
+  "breaker": {
+    "state": "closed",
+    "consecutive_failures": 0,
+    "cooldown_events_since_trip": 2
+  },
+  "orders": [
+    {
+      "order_id": "B2001",
+      "owner": "customer",
+      "amount_cents": 880000,
+      "status": "待退款审批"
+    },
+    {
+      "order_id": "B2002",
+      "owner": "customer",
+      "amount_cents": 3000,
+      "status": "已支付"
+    },
+    {
+      "order_id": "B2003",
+      "owner": "customer",
+      "amount_cents": 12000,
+      "status": "已支付"
+    },
+    {
+      "order_id": "B2004",
+      "owner": "customer",
+      "amount_cents": 68000,
+      "status": "已支付"
+    }
+  ],
+  "refunds": {
+    "B2002": "待重放（执行失败，网关 503）",
+    "B2003": "待重放（被熔断短路）",
+    "B2004": "已完成（熔断恢复后成功）"
+  },
+  "handoff_count": 2
+}

@@ -1,0 +1,2 @@
+check.mjs: fixture 自检通过（只读，无副作用）
+cwd: /Users/a/Downloads/agent-book/agent-lab/demos/05-guardrails/sandbox

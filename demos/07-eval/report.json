@@ -1,0 +1,95 @@
+{
+  "meta": {
+    "model": "sn-deepseek-v4-1-flash-1017",
+    "baseUrl": "http://127.0.0.1:3065/v1",
+    "seedless": true
+  },
+  "tasks": [
+    {
+      "id": "T1",
+      "desc": "信息抽取 → JSON",
+      "prompt": "从下面的句子中抽取订单信息，以 JSON 对象输出。\n字段：order（订单号字符串）、amount（金额数字）、status（\"paid\" 表示已支付）。\n句子：订单 A-1024 的金额是 129.5 元，状态为已支付",
+      "attempts": [
+        {
+          "output": "{\"order\":\"A-1024\",\"amount\":129.5,\"status\":\"paid\"}",
+          "pass": true,
+          "mechanicalReason": "value"
+        },
+        {
+          "output": "{\"order\":\"A-1024\",\"amount\":129.5,\"status\":\"paid\"}",
+          "pass": true,
+          "mechanicalReason": "value"
+        }
+      ]
+    },
+    {
+      "id": "T2",
+      "desc": "算术，只输出最终数字",
+      "prompt": "计算 23 × 47，只输出最终数字。",
+      "attempts": [
+        {
+          "output": "1081",
+          "pass": true,
+          "mechanicalReason": "value"
+        },
+        {
+          "output": "1081",
+          "pass": true,
+          "mechanicalReason": "value"
+        }
+      ]
+    },
+    {
+      "id": "T3",
+      "desc": "模板转换 NAME|QTY|PRICE",
+      "prompt": "把下面的原始数据逐行转换成 NAME|QTY|PRICE 模板输出（竖线 | 分隔、保持行序、只输出转换结果）：\n苹果,5,3.2\n香蕉,12,1.8\n樱桃,0,9.9",
+      "attempts": [
+        {
+          "output": "苹果|5|3.2\n香蕉|12|1.8\n樱桃|0|9.9",
+          "pass": true,
+          "mechanicalReason": "value"
+        },
+        {
+          "output": "苹果|5|3.2\n香蕉|12|1.8\n樱桃|0|9.9",
+          "pass": true,
+          "mechanicalReason": "value"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "perTask": [
+      {
+        "id": "T1",
+        "pattern": "通,通",
+        "s": 2,
+        "passAt2Sample": 1,
+        "passPow2Sample": 1,
+        "passAt2Formula": 1,
+        "passPow2Formula": 1
+      },
+      {
+        "id": "T2",
+        "pattern": "通,通",
+        "s": 2,
+        "passAt2Sample": 1,
+        "passPow2Sample": 1,
+        "passAt2Formula": 1,
+        "passPow2Formula": 1
+      },
+      {
+        "id": "T3",
+        "pattern": "通,通",
+        "s": 2,
+        "passAt2Sample": 1,
+        "passPow2Sample": 1,
+        "passAt2Formula": 1,
+        "passPow2Formula": 1
+      }
+    ],
+    "passAt2Sample": 1,
+    "passPow2Sample": 1,
+    "passAt2Formula": 1,
+    "passPow2Formula": 1
+  }
+}

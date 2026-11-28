@@ -1,0 +1,8 @@
+{
+  "task": "child-3",
+  "depth": 2,
+  "spentSoFar": 40,
+  "atMs": 313,
+  "phase": "安全点保存进度（优雅终止，书 L201）",
+  "ack": true
+}

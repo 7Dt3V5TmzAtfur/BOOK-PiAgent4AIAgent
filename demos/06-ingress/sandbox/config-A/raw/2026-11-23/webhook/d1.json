@@ -1,0 +1,1 @@
+{"delivery_id": "d1", "occurred_at": "2026-11-23T14:05:30+08:00", "payload": {"amount": 129.0, "order": "order:12345", "refund_id": "RF-9012", "state": "REFUND_SUCCESS"}, "sig": "a94e8d2ef9ba72f1cd256ca8bd195b4589e5954288c10de54884908fb62c7633"}

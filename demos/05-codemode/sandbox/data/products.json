@@ -1,0 +1,19 @@
+{
+  "products": [
+    {
+      "productId": "A",
+      "name": "商品A",
+      "category": "家居"
+    },
+    {
+      "productId": "B",
+      "name": "商品B",
+      "category": "电子"
+    },
+    {
+      "productId": "C",
+      "name": "商品C",
+      "category": "服饰"
+    }
+  ]
+}

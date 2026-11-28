@@ -1,0 +1,4 @@
+# 退货核对 TODO 清单
+DONE-1 重新核对退货率口径
+DONE-2 确认 3 月 refunds.csv 是否补传
+DONE-3 复核 SKU-8817 的异常退货记录

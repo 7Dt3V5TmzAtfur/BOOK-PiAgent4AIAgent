@@ -1,0 +1,122 @@
+{
+  "demo": "07-paired-stats",
+  "source": "ai-agent-book/book/chapter7.md L647-685",
+  "part1_paired": {
+    "keys": 4,
+    "gains": [
+      "查配送",
+      "改时段"
+    ],
+    "losses": [
+      "换地址"
+    ],
+    "netDelta": 0.25,
+    "netDeltaPct": "+25%",
+    "rateA": 0.5,
+    "rateB": 0.75,
+    "keyMismatchGuard": "ValueError: 两个配置需要覆盖相同的任务和种子"
+  },
+  "part2_fourCells": {
+    "bothPass": 1,
+    "onlyA": 1,
+    "onlyB": 2,
+    "bothFail": 0,
+    "onlyAtasks": [
+      "换地址"
+    ],
+    "onlyBtasks": [
+      "查配送",
+      "改时段"
+    ]
+  },
+  "part3_seCi": {
+    "n": 100,
+    "passes": 70,
+    "pHat": 0.7,
+    "se": 0.045826,
+    "sePp": "4.58pp",
+    "z": 1.96,
+    "normalCI95": [
+      0.6102,
+      0.7898
+    ],
+    "normalCI95Pct": [
+      "61.0%",
+      "79.0%"
+    ],
+    "wilsonCI95": [
+      0.6041,
+      0.7811
+    ],
+    "wilsonCI95Pct": [
+      "60.4%",
+      "78.1%"
+    ]
+  },
+  "part3_two73": {
+    "B1": {
+      "rateA": 0.7,
+      "rateB": 0.73,
+      "gains": 3,
+      "losses": 0,
+      "gainKeys": "题71-题73"
+    },
+    "B2": {
+      "rateA": 0.7,
+      "rateB": 0.73,
+      "gains": 23,
+      "losses": 20,
+      "gainKeys": "题71-题93",
+      "lossKeys": "题51-题70"
+    }
+  },
+  "part4_flaky": {
+    "observations": [
+      {
+        "caseId": "c1",
+        "runNumber": 1,
+        "result": 1
+      },
+      {
+        "caseId": "c1",
+        "runNumber": 2,
+        "result": 1
+      },
+      {
+        "caseId": "c2",
+        "runNumber": 1,
+        "result": 0
+      },
+      {
+        "caseId": "c2",
+        "runNumber": 2,
+        "result": 0
+      },
+      {
+        "caseId": "c3",
+        "runNumber": 1,
+        "result": 1
+      },
+      {
+        "caseId": "c3",
+        "runNumber": 2,
+        "result": 0
+      }
+    ],
+    "perCaseSets": {
+      "c1": [
+        1
+      ],
+      "c2": [
+        0
+      ],
+      "c3": [
+        0,
+        1
+      ]
+    },
+    "flakyCases": [
+      "c3"
+    ]
+  }
+}

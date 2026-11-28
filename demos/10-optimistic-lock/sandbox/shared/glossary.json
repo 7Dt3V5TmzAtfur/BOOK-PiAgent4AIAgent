@@ -1,0 +1,8 @@
+{
+  "version": 7,
+  "terms": [
+    {"term":"Agent","definition":"能够感知环境、自主行动以达成目标的程序。"},
+    {"term":"Tool","definition":"Agent 可调用的外部函数或接口。"},
+    {"term":"Handoff","definition":"把任务从一个成员移交给另一个成员的过程。"}
+  ]
+}

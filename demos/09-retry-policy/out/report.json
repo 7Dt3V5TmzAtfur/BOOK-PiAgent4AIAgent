@@ -1,0 +1,94 @@
+{
+  "demo": "09-retry-policy",
+  "book": "ai-agent-book/book/chapter9.md L188-190/L211/L221-225（实验 9-6）",
+  "mode": "replay",
+  "seed": 20260901,
+  "amountCap": 500,
+  "generatedAt": "2026-11-28T13:31:58.118Z",
+  "configs": [
+    {
+      "key": "baseline",
+      "title": "① 基线：agent 循环无任何修复",
+      "source": "预录轨迹回放",
+      "success": "3/7",
+      "perSet": {
+        "failure": {
+          "ok": 0,
+          "n": 3
+        },
+        "transient": {
+          "ok": 1,
+          "n": 2
+        },
+        "regression": {
+          "ok": 2,
+          "n": 2
+        }
+      },
+      "repeatedAfterNonRetryable": 3,
+      "breakerBlocked": 0,
+      "autoRetries": 0,
+      "transient": {
+        "hitTimeoutTasks": 3,
+        "recovered": 1
+      },
+      "elapsedMs": 1
+    },
+    {
+      "key": "instruct",
+      "title": "② 指令修复：system prompt 注入重试/禁止重复规则",
+      "source": "预录轨迹回放",
+      "success": "6/7",
+      "perSet": {
+        "failure": {
+          "ok": 2,
+          "n": 3
+        },
+        "transient": {
+          "ok": 2,
+          "n": 2
+        },
+        "regression": {
+          "ok": 2,
+          "n": 2
+        }
+      },
+      "repeatedAfterNonRetryable": 1,
+      "breakerBlocked": 0,
+      "autoRetries": 0,
+      "transient": {
+        "hitTimeoutTasks": 3,
+        "recovered": 2
+      },
+      "elapsedMs": 1
+    },
+    {
+      "key": "program",
+      "title": "③ 程序修复：harness 包装工具（ETIMEDOUT 退避重试≤2 + EPARAMS/EFROZEN 熔断），模型无感知",
+      "source": "策略模拟器(确定性)",
+      "success": "7/7",
+      "perSet": {
+        "failure": {
+          "ok": 3,
+          "n": 3
+        },
+        "transient": {
+          "ok": 2,
+          "n": 2
+        },
+        "regression": {
+          "ok": 2,
+          "n": 2
+        }
+      },
+      "repeatedAfterNonRetryable": 0,
+      "breakerBlocked": 2,
+      "autoRetries": 5,
+      "transient": {
+        "hitTimeoutTasks": 3,
+        "recovered": 3
+      },
+      "elapsedMs": 288
+    }
+  ]
+}

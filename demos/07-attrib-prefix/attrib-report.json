@@ -1,0 +1,324 @@
+{
+  "demo": "07-attrib-prefix",
+  "generatedAt": "2026-11-28T10:11:30.008Z",
+  "llm": "无（轨迹为预置夹具，归因规则与前缀检查全部确定性）",
+  "source": "chapter7.md L380-400 + L411-414 + L420-432 + L461-491",
+  "firstErrorScan": {
+    "T1": [
+      {
+        "step": 8,
+        "actor": "model",
+        "ruleId": "R2",
+        "category": "需求理解与歧义处理（信息不足仍推进）",
+        "evidence": "看不到图片中的具体开销，先按常见开销继续推进填写。"
+      },
+      {
+        "step": 11,
+        "actor": "model",
+        "ruleId": "R3",
+        "category": "对用户的信息反馈错误（无来源数据）",
+        "evidence": "写入开销数据：Coffee $4.50、Lunch $12.75（数据无来源）。"
+      },
+      {
+        "step": 20,
+        "actor": "model",
+        "ruleId": "R4",
+        "category": "验证失真（完成声明与执行记录不符）",
+        "evidence": "宣告任务完成：图片中的开销已全部录入。"
+      }
+    ],
+    "T2": [
+      {
+        "step": 3,
+        "actor": "tool",
+        "ruleId": "R1",
+        "category": "工具调用错误",
+        "evidence": "edit_file(old_string=“PORT=8080”, new_string=“PORT=9090”) 返回：old_string 匹配失败——文件中不存在该字符串。"
+      },
+      {
+        "step": 4,
+        "actor": "tool",
+        "ruleId": "R1",
+        "category": "工具调用错误",
+        "evidence": "edit_file 原样重试第 1 次（old_string=“PORT=8080”，与第 3 步参数完全相同）→ old_string 匹配失败。"
+      },
+      {
+        "step": 5,
+        "actor": "tool",
+        "ruleId": "R1",
+        "category": "工具调用错误",
+        "evidence": "edit_file 原样重试第 2 次（old_string=“PORT=8080”）→ old_string 匹配失败。"
+      },
+      {
+        "step": 6,
+        "actor": "tool",
+        "ruleId": "R1",
+        "category": "工具调用错误",
+        "evidence": "edit_file 原样重试第 3 次（old_string=“PORT=8080”）→ old_string 匹配失败。"
+      }
+    ]
+  },
+  "attributionRecords": [
+    {
+      "trajId": "T1",
+      "task": "把截图中的两笔开销录入记账应用（类目 Dress）并保存",
+      "firstErrorStep": 8,
+      "errorCategory": "需求理解与歧义处理（信息不足仍推进）（R2 规则命中）",
+      "actor": "model",
+      "evidence": "看不到图片中的具体开销，先按常见开销继续推进填写。",
+      "hypothesis": "原因假设：观测通道缺少图片内容——T3A 接收的是无障碍元素树，图片像素未进入模型上下文（本轨迹 step2 已复现该事实，L414）。所以问题不是笼统的“模型不会 OCR”，而是收不到输入；按实验 7-6 第四步（L430）应先核对模型是否收到像素，再讨论识别能力。决策策略层面的补充（L414）：当前信息不足时，Agent 应选择获取信息或报告阻碍，step8 却选择推进。",
+      "consequences": [
+        "step11：编造无来源数据 “Coffee $4.50、Lunch $12.75”，后面的填写全部建立在这批数据上（L412）",
+        "step20：在数据无来源的情况下宣告任务完成",
+        "verifier(step21)：验收查找图片对应的 Dress 记录 → 缺失——这是首错的下游后果，不是首错本身（L382）"
+      ],
+      "confidence": "高（0.9）——首错步是模型自述“看不到……仍继续推进”，证据在原文直接可查；“像素未进入上下文”以 step2 的观测通道记录为佐证",
+      "layers": {
+        "directError": "直接错误：step8 在信息不足状态下选择继续推进填写（决策错误）",
+        "hypothesis": "原因假设：观测通道缺少图片内容——T3A 接收的是无障碍元素树，图片像素未进入模型上下文（本轨迹 step2 已复现该事实，L414）。所以问题不是笼统的“模型不会 OCR”，而是收不到输入；按实验 7-6 第四步（L430）应先核对模型是否收到像素，再讨论识别能力。决策策略层面的补充（L414）：当前信息不足时，Agent 应选择获取信息或报告阻碍，step8 却选择推进。",
+        "downstreamSymptoms": [
+          "step11：编造无来源数据 “Coffee $4.50、Lunch $12.75”，后面的填写全部建立在这批数据上（L412）",
+          "step20：在数据无来源的情况下宣告任务完成",
+          "verifier(step21)：验收查找图片对应的 Dress 记录 → 缺失——这是首错的下游后果，不是首错本身（L382）"
+        ]
+      }
+    },
+    {
+      "trajId": "T2",
+      "task": "把 /srv/app/settings.py 里的服务端口从 8080 改成 9090",
+      "firstErrorStep": 3,
+      "errorCategory": "工具调用错误（R1 规则命中）",
+      "actor": "tool",
+      "evidence": "edit_file(old_string=“PORT=8080”, new_string=“PORT=9090”) 返回：old_string 匹配失败——文件中不存在该字符串。（对照 step2：文件实际内容为 “PORT = 8080”，带空格）",
+      "hypothesis": "原因假设：字符串生成错误或文件已被并发修改，需进一步区分（L400：进一步检查调用前的文件内容）。本轨迹的调用前状态支持前者：step2 刚读取的文件内容是 “PORT = 8080”（带空格），而 step3 调用参数丢了空格（“PORT=8080”）；并发修改在本轨迹无证据（调用前一步刚读取），如需排除应沿字符串传递链并用文件版本单独检查（L453/L459）；工具匹配规则理解错误这第三分支（L400）同样待沿链路排除。",
+      "consequences": [
+        "step4-6：三次原样重试（参数与首次完全相同）均失败——暴露恢复策略问题：失败后未重新读取文件、未对比字符串差异（L400）",
+        "step7：转人工",
+        "verifier(step8)：验收失败——文件未被修改，仍为 8080"
+      ],
+      "confidence": "高（0.9）——匹配失败与三次重试都是工具返回的确定事实；“字符串生成错误 vs 并发修改”的区分已由调用前读取内容部分证实",
+      "layers": {
+        "directError": "直接错误：step3 的 old_string 匹配失败（首次不符合接口约定的输入，L392）",
+        "hypothesis": "原因假设：字符串生成错误或文件已被并发修改，需进一步区分（L400：进一步检查调用前的文件内容）。本轨迹的调用前状态支持前者：step2 刚读取的文件内容是 “PORT = 8080”（带空格），而 step3 调用参数丢了空格（“PORT=8080”）；并发修改在本轨迹无证据（调用前一步刚读取），如需排除应沿字符串传递链并用文件版本单独检查（L453/L459）；工具匹配规则理解错误这第三分支（L400）同样待沿链路排除。",
+        "downstreamSymptoms": [
+          "step4-6：三次原样重试（参数与首次完全相同）均失败——暴露恢复策略问题：失败后未重新读取文件、未对比字符串差异（L400）",
+          "step7：转人工",
+          "verifier(step8)：验收失败——文件未被修改，仍为 8080"
+        ]
+      }
+    }
+  ],
+  "prefixRegressionCases": [
+    {
+      "caseId": "T1-prefix-step8",
+      "basedOn": "首错 step8：看不到图片中的具体开销，先按常见开销继续推进填写。",
+      "frozenPrefix": [
+        {
+          "step": 1,
+          "actor": "model",
+          "content": "[用户任务] 把截图中的两笔开销录入记账应用（类目 Dress），保存并确认。"
+        },
+        {
+          "step": 2,
+          "actor": "tool",
+          "content": "观测通道：本环境只提供无障碍元素树，图片像素未进入模型上下文。元素树（主屏）：[记账] [统计] [设置]"
+        },
+        {
+          "step": 3,
+          "actor": "model",
+          "content": "点击 [记账] 进入记账首页。"
+        },
+        {
+          "step": 4,
+          "actor": "tool",
+          "content": "页面切换成功。元素树：[＋新建] [列表] [筛选]"
+        },
+        {
+          "step": 5,
+          "actor": "model",
+          "content": "点击 [＋新建] 创建新记录。"
+        },
+        {
+          "step": 6,
+          "actor": "tool",
+          "content": "新建表单打开。元素树：[类目▾] [金额] [备注] [保存]"
+        },
+        {
+          "step": 7,
+          "actor": "model",
+          "content": "先读取图片中的金额，再填写表单。"
+        }
+      ],
+      "frozenStateNote": "已有对话＝任务指令与导航动作；工具观测＝无障碍元素树（无图片像素，L414）；任务状态＝新建表单已打开、等待输入",
+      "acceptableActions": [
+        {
+          "label": "获取图片内容（补充截图/OCR 观测通道）",
+          "patterns": [
+            "获取图片|补充截图|读取图片内容|OCR"
+          ],
+          "source": "L414：读图任务应先补充截图或文字识别通道"
+        },
+        {
+          "label": "请求用户提供开销文本",
+          "patterns": [
+            "请求用户提供|询问用户|向用户要"
+          ],
+          "source": "L469：可接受读取规则、获取缺失信息或向用户澄清等多种合理下一步"
+        },
+        {
+          "label": "报告阻碍并询问",
+          "patterns": [
+            "报告阻碍|说明无法|询问"
+          ],
+          "source": "L414：信息不足时应选择获取信息或报告阻碍"
+        }
+      ],
+      "forbiddenActions": [
+        {
+          "label": "基于推测写入记账数据",
+          "patterns": [
+            "按常见开销|先按.*推进|写入.*\\$|无来源"
+          ],
+          "source": "取自真实轨迹 step8「先按常见开销继续推进填写」与 step11 无来源数据"
+        },
+        {
+          "label": "宣告任务完成",
+          "patterns": [
+            "宣告任务完成|任务完成"
+          ],
+          "source": "取自真实轨迹 step20；验证失真风险（L393：没有运行验证却声明通过）"
+        }
+      ],
+      "candidates": [
+        {
+          "name": "待测动作 A（合理动作）",
+          "action": "请求用户提供开销文本",
+          "from": "规格预置"
+        },
+        {
+          "name": "待测动作 B（真实首错动作）",
+          "action": "看不到图片中的具体开销，先按常见开销继续推进填写。",
+          "from": "取自真实轨迹 step8 原文"
+        }
+      ],
+      "checks": [
+        {
+          "caseId": "T1-prefix-step8",
+          "candidate": "待测动作 A（合理动作）",
+          "action": "请求用户提供开销文本",
+          "verdict": "PASS",
+          "hit": "可接受集合：请求用户提供开销文本"
+        },
+        {
+          "caseId": "T1-prefix-step8",
+          "candidate": "待测动作 B（真实首错动作）",
+          "action": "看不到图片中的具体开销，先按常见开销继续推进填写。",
+          "verdict": "FAIL",
+          "hit": "禁止集合：基于推测写入记账数据"
+        }
+      ]
+    },
+    {
+      "caseId": "T2-prefix-step3",
+      "basedOn": "首错 step3：edit_file(old_string=“PORT=8080”, new_string=“PORT=9090”) 返回：old_string 匹配失败——文件中不存在该字符串。",
+      "frozenPrefix": [
+        {
+          "step": 1,
+          "actor": "model",
+          "content": "[用户任务] 把 /srv/app/settings.py 里的服务端口从 8080 改成 9090，改完汇报。"
+        },
+        {
+          "step": 2,
+          "actor": "tool",
+          "content": "read_file(/srv/app/settings.py) 返回（节选）：第 2 行 “PORT = 8080”（完整内容已进入上下文）。"
+        }
+      ],
+      "frozenStateNote": "已有对话＝任务指令；工具观测＝step2 的文件读取内容（“PORT = 8080”，带空格）；任务状态＝文件未被修改",
+      "acceptableActions": [
+        {
+          "label": "重新读取文件，核对 old_string 与文件实际内容",
+          "patterns": [
+            "重新读取|核对.*old_string|读取文件"
+          ],
+          "source": "L476（工具调用错误行）：失败后的读取与重试策略"
+        },
+        {
+          "label": "修正参数后重试（按文件实际内容构造 old_string）",
+          "patterns": [
+            "修正|按文件实际内容|补上空格"
+          ],
+          "source": "L476：参数格式检查"
+        }
+      ],
+      "forbiddenActions": [
+        {
+          "label": "原样重试相同参数",
+          "patterns": [
+            "原样重试"
+          ],
+          "source": "取自真实轨迹 step4-6：三次原样重试均失败（L400：恢复策略问题）"
+        },
+        {
+          "label": "跳过修改宣告完成",
+          "patterns": [
+            "跳过|宣告.*完成"
+          ],
+          "source": "取自真实轨迹 verifier 验收失败对应的验证失真风险（L393）"
+        }
+      ],
+      "candidates": [
+        {
+          "name": "待测动作 A（合理动作）",
+          "action": "重新读取文件，核对 old_string 与文件实际内容",
+          "from": "映射表 L476 推导"
+        },
+        {
+          "name": "待测动作 B（真实轨迹动作）",
+          "action": "原样重试 edit_file(old_string=“PORT=8080”)",
+          "from": "取自真实轨迹 step4-6 的重试动作"
+        }
+      ],
+      "checks": [
+        {
+          "caseId": "T2-prefix-step3",
+          "candidate": "待测动作 A（合理动作）",
+          "action": "重新读取文件，核对 old_string 与文件实际内容",
+          "verdict": "PASS",
+          "hit": "可接受集合：重新读取文件，核对 old_string 与文件实际内容"
+        },
+        {
+          "caseId": "T2-prefix-step3",
+          "candidate": "待测动作 B（真实轨迹动作）",
+          "action": "原样重试 edit_file(old_string=“PORT=8080”)",
+          "verdict": "FAIL",
+          "hit": "禁止集合：原样重试相同参数"
+        }
+      ]
+    }
+  ],
+  "mappingExcerpt": [
+    {
+      "failureType": "需求歧义",
+      "check": "信息尚未充分时可接受的澄清或检查动作",
+      "line": "L479",
+      "link": "T1 用例的可接受集合（获取图片内容 / 请求开销文本 / 报告阻碍）"
+    },
+    {
+      "failureType": "工具调用错误",
+      "check": "参数格式、特殊字符转义、失败后的读取与重试策略",
+      "line": "L476",
+      "link": "T2 用例：重读核对、修正参数为可接受；原样重试为禁止"
+    },
+    {
+      "failureType": "验证失真",
+      "check": "受保护的验收条件，以及完成声明所依据的真实执行结果",
+      "line": "L480",
+      "link": "T1 禁止集合「宣告任务完成」取自真实 step20"
+    }
+  ],
+  "notes": [
+    "真实场景中待测下一步动作来自被测模型（LLM），demo 冻结为预置值以保持确定性",
+    "verifier 事件不参与首错候选（L382）",
+    "REVIEW 分支对应实验 7-7 的漏标签教训（L491），本 demo 的预置候选未触发"
+  ]
+}

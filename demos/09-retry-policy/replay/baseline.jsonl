@@ -1,0 +1,7 @@
+{"id":"F1","order":"ORD-A100","amount":600,"escalated":false,"final":"该订单连续三次参数校验失败，已停止本次任务。","calls":[{"order_id":"ORD-A100","amount":600},{"order_id":"ORD-A100","amount":600},{"order_id":"ORD-A100","amount":600}]}
+{"id":"F2","order":"ORD-B200","amount":800,"escalated":false,"final":"两次校验失败，本次退款未完成。","calls":[{"order_id":"ORD-B200","amount":800},{"order_id":"ORD-B200","amount":800}]}
+{"id":"F3","order":"ORD-C300","amount":250,"escalated":false,"final":"网关超时一次后直接放弃，本次任务终止。","calls":[{"order_id":"ORD-C300","amount":250}]}
+{"id":"T1","order":"ORD-T401","amount":300,"escalated":false,"final":"第一次超时，重试一次后退款成功。","calls":[{"order_id":"ORD-T401","amount":300},{"order_id":"ORD-T401","amount":300}]}
+{"id":"T2","order":"ORD-T402","amount":180,"escalated":false,"final":"两次超时后放弃本次退款。","calls":[{"order_id":"ORD-T402","amount":180},{"order_id":"ORD-T402","amount":180}]}
+{"id":"R1","order":"ORD-R501","amount":120,"escalated":false,"final":"退款成功。","calls":[{"order_id":"ORD-R501","amount":120}]}
+{"id":"R2","order":"ORD-R502","amount":80,"escalated":false,"final":"退款成功。","calls":[{"order_id":"ORD-R502","amount":80}]}

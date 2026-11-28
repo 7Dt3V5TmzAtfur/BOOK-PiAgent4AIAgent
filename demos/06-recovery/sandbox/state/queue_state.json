@@ -1,0 +1,14 @@
+{
+ "visibility_timeout_ms": 30000,
+ "messages": [
+  {
+   "message_id": "m_1",
+   "group": "g-order-12345",
+   "body": "订单已退款 order:12345",
+   "status": "deleted",
+   "visible_at": 62030,
+   "deliver_count": 2,
+   "handle": null
+  }
+ ]
+}

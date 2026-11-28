@@ -1,0 +1,11 @@
+{"type":"session","version":3,"id":"s-01","timestamp":"2026-01-01T09:00:00Z","cwd":"/tmp/demo"}
+{"type":"message","id":"e0","parentId":null,"timestamp":"2026-01-01T09:00:01Z","message":{"role":"system","content":[{"type":"text","text":"你是订单助手，只使用 get_order 查询订单。"}]}}
+{"type":"message","id":"e1","parentId":"e0","timestamp":"2026-01-01T09:00:02Z","message":{"role":"user","content":[{"type":"text","text":"查一下 ORDER-1001 现在的状态。"}]}}
+{"type":"message","id":"e2","parentId":"e1","timestamp":"2026-01-01T09:00:03Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"call_1","name":"get_order","arguments":{"orderId":"ORDER-1001"}}]}}
+{"type":"message","id":"e3","parentId":"e2","timestamp":"2026-01-01T09:00:04Z","message":{"role":"toolResult","toolCallId":"call_1","toolName":"get_order","content":[{"type":"text","text":"{\"orderId\":\"ORDER-1001\",\"status\":\"shipped\"}"}],"isError":false}}
+{"type":"message","id":"e4","parentId":"e3","timestamp":"2026-01-01T09:00:05Z","message":{"role":"assistant","content":[{"type":"text","text":"ORDER-1001 已发货。"}]}}
+{"type":"message","id":"e5","parentId":"e3","timestamp":"2026-01-01T09:00:06Z","message":{"role":"user","content":[{"type":"text","text":"不对，我要查的是 ORDER-2002。"}]}}
+{"type":"model_change","id":"e6","parentId":"e5","timestamp":"2026-01-01T09:00:07Z","provider":"kimi","modelId":"k3"}
+{"type":"message","id":"e7","parentId":"e5","timestamp":"2026-01-01T09:00:08Z","message":{"role":"assistant","content":[{"type":"toolCall","id":"call_2","name":"get_order","arguments":{"orderId":"ORDER-2002"}}]}}
+{"type":"message","id":"e8","parentId":"e7","timestamp":"2026-01-01T09:00:09Z","message":{"role":"toolResult","toolCallId":"call_2","toolName":"get_order","content":[{"type":"text","text":"{\"orderId\":\"ORDER-2002\",\"status\":\"delivered\"}"}],"isError":false}}
+{"type":"message","id":"e9","parentId":"e8","timestamp":"2026-01-01T09:00:10Z","message":{"role":"assistant","content":[{"type":"text","text":"ORDER-2002 已送达。"}]}}

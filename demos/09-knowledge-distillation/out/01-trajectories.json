@@ -1,0 +1,67 @@
+{
+  "frozenAt": "2026-11-28",
+  "frozenToolVersions": [
+    {
+      "tool": "quotes-latest（A）",
+      "version": "1.0",
+      "note": "主工具：实时价；retryable 类首次调用超时、重试可成功，permanent 类恒超时"
+    },
+    {
+      "tool": "quotes-archive（B）",
+      "version": "2.0",
+      "note": "备用工具：归档价；对 retryable 类查询返回过期子集（判错），其余查询返回正确值"
+    }
+  ],
+  "trajectories": [
+    {
+      "trajectoryId": "T1",
+      "caseId": "T1",
+      "query": "查询 SKU-2088 今日成交价",
+      "queryType": "permanent-timeout",
+      "strategy": "超时→改用备用工具 B",
+      "steps": [
+        {
+          "seq": 1,
+          "call": "A#1",
+          "outcome": "timeout"
+        },
+        {
+          "seq": 2,
+          "call": "B",
+          "outcome": "ok",
+          "value": "¥129.00"
+        }
+      ],
+      "callCount": 2,
+      "finalValue": "¥129.00",
+      "fresh": true,
+      "envResult": "success",
+      "groundTruth": "¥129.00"
+    },
+    {
+      "trajectoryId": "T2",
+      "caseId": "T2",
+      "query": "查询 SKU-1042 今日成交价",
+      "queryType": "retryable-timeout",
+      "strategy": "超时→重试原工具 A（重试即成功，未换工具）",
+      "steps": [
+        {
+          "seq": 1,
+          "call": "A#1",
+          "outcome": "timeout"
+        },
+        {
+          "seq": 2,
+          "call": "A#2",
+          "outcome": "ok",
+          "value": "¥86.50"
+        }
+      ],
+      "callCount": 2,
+      "finalValue": "¥86.50",
+      "fresh": true,
+      "envResult": "success",
+      "groundTruth": "¥86.50"
+    }
+  ]
+}

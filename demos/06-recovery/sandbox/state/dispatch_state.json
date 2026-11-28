@@ -1,0 +1,28 @@
+{
+ "dispatched": {
+  "evt_w1": {
+   "task_id": "T-1",
+   "at": 1010
+  },
+  "evt_q1": {
+   "task_id": "T-2",
+   "at": 1030
+  },
+  "evt_e1": {
+   "task_id": "T-3",
+   "at": 32030
+  },
+  "evt_a1": {
+   "task_id": "T-4",
+   "at": 32040
+  },
+  "evt_s1": {
+   "task_id": "T-5",
+   "at": 32050
+  },
+  "evt_c1": {
+   "task_id": "T-6",
+   "at": 32060
+  }
+ }
+}

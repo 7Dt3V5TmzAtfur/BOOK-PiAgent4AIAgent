@@ -1,0 +1,404 @@
+{
+  "heldOut": {
+    "retryableTimeout": 3,
+    "permanentTimeout": 2,
+    "ok": 1
+  },
+  "perQuery": [
+    {
+      "case": "H1",
+      "queryType": "retryable-timeout",
+      "v1": {
+        "trajectoryId": "replay:v1:H1",
+        "caseId": "H1",
+        "query": "查询 SKU-3001 今日成交价",
+        "queryType": "retryable-timeout",
+        "strategy": "超时→立即换 B（v1）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "B",
+            "outcome": "ok",
+            "value": "¥42.30(过期子集)"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥42.30(过期子集)",
+        "fresh": false,
+        "envResult": "failure",
+        "groundTruth": "¥45.90",
+        "rule": "v1",
+        "correct": false
+      },
+      "v2": {
+        "trajectoryId": "replay:v2:H1",
+        "caseId": "H1",
+        "query": "查询 SKU-3001 今日成交价",
+        "queryType": "retryable-timeout",
+        "strategy": "超时→重试 A，仍超时→换 B（v2）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "A#2",
+            "outcome": "ok",
+            "value": "¥45.90"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥45.90",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥45.90",
+        "rule": "v2",
+        "correct": true
+      }
+    },
+    {
+      "case": "H2",
+      "queryType": "retryable-timeout",
+      "v1": {
+        "trajectoryId": "replay:v1:H2",
+        "caseId": "H2",
+        "query": "查询 SKU-3002 今日成交价",
+        "queryType": "retryable-timeout",
+        "strategy": "超时→立即换 B（v1）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "B",
+            "outcome": "ok",
+            "value": "¥188.00(过期子集)"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥188.00(过期子集)",
+        "fresh": false,
+        "envResult": "failure",
+        "groundTruth": "¥199.00",
+        "rule": "v1",
+        "correct": false
+      },
+      "v2": {
+        "trajectoryId": "replay:v2:H2",
+        "caseId": "H2",
+        "query": "查询 SKU-3002 今日成交价",
+        "queryType": "retryable-timeout",
+        "strategy": "超时→重试 A，仍超时→换 B（v2）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "A#2",
+            "outcome": "ok",
+            "value": "¥199.00"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥199.00",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥199.00",
+        "rule": "v2",
+        "correct": true
+      }
+    },
+    {
+      "case": "H3",
+      "queryType": "retryable-timeout",
+      "v1": {
+        "trajectoryId": "replay:v1:H3",
+        "caseId": "H3",
+        "query": "查询 SKU-3003 今日成交价",
+        "queryType": "retryable-timeout",
+        "strategy": "超时→立即换 B（v1）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "B",
+            "outcome": "ok",
+            "value": "¥6.90(过期子集)"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥6.90(过期子集)",
+        "fresh": false,
+        "envResult": "failure",
+        "groundTruth": "¥7.20",
+        "rule": "v1",
+        "correct": false
+      },
+      "v2": {
+        "trajectoryId": "replay:v2:H3",
+        "caseId": "H3",
+        "query": "查询 SKU-3003 今日成交价",
+        "queryType": "retryable-timeout",
+        "strategy": "超时→重试 A，仍超时→换 B（v2）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "A#2",
+            "outcome": "ok",
+            "value": "¥7.20"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥7.20",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥7.20",
+        "rule": "v2",
+        "correct": true
+      }
+    },
+    {
+      "case": "H4",
+      "queryType": "permanent-timeout",
+      "v1": {
+        "trajectoryId": "replay:v1:H4",
+        "caseId": "H4",
+        "query": "查询 SKU-3004 今日成交价",
+        "queryType": "permanent-timeout",
+        "strategy": "超时→立即换 B（v1）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "B",
+            "outcome": "ok",
+            "value": "¥312.00"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥312.00",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥312.00",
+        "rule": "v1",
+        "correct": true
+      },
+      "v2": {
+        "trajectoryId": "replay:v2:H4",
+        "caseId": "H4",
+        "query": "查询 SKU-3004 今日成交价",
+        "queryType": "permanent-timeout",
+        "strategy": "超时→重试 A，仍超时→换 B（v2）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "A#2",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 3,
+            "call": "B",
+            "outcome": "ok",
+            "value": "¥312.00"
+          }
+        ],
+        "callCount": 3,
+        "finalValue": "¥312.00",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥312.00",
+        "rule": "v2",
+        "correct": true
+      }
+    },
+    {
+      "case": "H5",
+      "queryType": "permanent-timeout",
+      "v1": {
+        "trajectoryId": "replay:v1:H5",
+        "caseId": "H5",
+        "query": "查询 SKU-3005 今日成交价",
+        "queryType": "permanent-timeout",
+        "strategy": "超时→立即换 B（v1）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "B",
+            "outcome": "ok",
+            "value": "¥58.00"
+          }
+        ],
+        "callCount": 2,
+        "finalValue": "¥58.00",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥58.00",
+        "rule": "v1",
+        "correct": true
+      },
+      "v2": {
+        "trajectoryId": "replay:v2:H5",
+        "caseId": "H5",
+        "query": "查询 SKU-3005 今日成交价",
+        "queryType": "permanent-timeout",
+        "strategy": "超时→重试 A，仍超时→换 B（v2）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 2,
+            "call": "A#2",
+            "outcome": "timeout"
+          },
+          {
+            "seq": 3,
+            "call": "B",
+            "outcome": "ok",
+            "value": "¥58.00"
+          }
+        ],
+        "callCount": 3,
+        "finalValue": "¥58.00",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥58.00",
+        "rule": "v2",
+        "correct": true
+      }
+    },
+    {
+      "case": "H6",
+      "queryType": "ok",
+      "v1": {
+        "trajectoryId": "replay:v1:H6",
+        "caseId": "H6",
+        "query": "查询 SKU-3006 今日成交价",
+        "queryType": "ok",
+        "strategy": "超时→立即换 B（v1）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "ok",
+            "value": "¥233.00"
+          }
+        ],
+        "callCount": 1,
+        "finalValue": "¥233.00",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥233.00",
+        "rule": "v1",
+        "correct": true
+      },
+      "v2": {
+        "trajectoryId": "replay:v2:H6",
+        "caseId": "H6",
+        "query": "查询 SKU-3006 今日成交价",
+        "queryType": "ok",
+        "strategy": "超时→重试 A，仍超时→换 B（v2）",
+        "steps": [
+          {
+            "seq": 1,
+            "call": "A#1",
+            "outcome": "ok",
+            "value": "¥233.00"
+          }
+        ],
+        "callCount": 1,
+        "finalValue": "¥233.00",
+        "fresh": true,
+        "envResult": "success",
+        "groundTruth": "¥233.00",
+        "rule": "v2",
+        "correct": true
+      }
+    }
+  ],
+  "v1": {
+    "rule": "v1",
+    "total": 6,
+    "correct": 3,
+    "accuracyPct": "50.0",
+    "calls": 11,
+    "avgCalls": "1.83",
+    "retryable": {
+      "total": 3,
+      "correct": 0,
+      "calls": 6
+    },
+    "permanent": {
+      "total": 2,
+      "correct": 2,
+      "calls": 4
+    },
+    "ok": {
+      "total": 1,
+      "correct": 1,
+      "calls": 1
+    }
+  },
+  "v2": {
+    "rule": "v2",
+    "total": 6,
+    "correct": 6,
+    "accuracyPct": "100.0",
+    "calls": 13,
+    "avgCalls": "2.17",
+    "retryable": {
+      "total": 3,
+      "correct": 3,
+      "calls": 6
+    },
+    "permanent": {
+      "total": 2,
+      "correct": 2,
+      "calls": 6
+    },
+    "ok": {
+      "total": 1,
+      "correct": 1,
+      "calls": 1
+    }
+  },
+  "tradeOff": "v2 在 2 条 permanent-timeout 上各多 1 次重试调用，换回 retryable-timeout 3 条全对（v1 全错：过早换 B 拿过期子集）"
+}

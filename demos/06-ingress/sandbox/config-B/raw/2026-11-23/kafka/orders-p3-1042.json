@@ -1,0 +1,1 @@
+{"key": "order:12345", "occurred_at": "2026-11-23T14:05:29.500000+08:00", "offset": 1042, "partition": 3, "payload": {"order": "order:12345", "refund_id": "RF-9012", "state": "REFUND_SUCCESS"}, "token": "tok_kafka_order_svc", "topic": "orders"}

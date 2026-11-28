@@ -1,0 +1,413 @@
+{
+  "generatedAt": "2026-11-28T10:10:06.703Z",
+  "source": "ai-agent-book/book/chapter7.md L133-143/L44-46/L66/L239/L277",
+  "turnBudget": 12,
+  "dataset": [
+    {
+      "taskId": "T1-roaming-fr",
+      "ticket": "法国漫游故障：Marie Dubois（555-123-2002）在巴黎无法上网，要求恢复并测速达到 excellent。",
+      "initializationActions": [
+        {
+          "target": "device.location",
+          "value": "abroad"
+        },
+        {
+          "target": "device.airplaneMode",
+          "value": true
+        },
+        {
+          "target": "device.deviceRoaming",
+          "value": false
+        },
+        {
+          "target": "line:L1002.roamingEnabled",
+          "value": true
+        }
+      ],
+      "envAssertions": [
+        {
+          "id": "A1",
+          "desc": "飞行模式已关",
+          "op": "equals",
+          "target": "device.airplaneMode",
+          "expected": false
+        },
+        {
+          "id": "A2",
+          "desc": "设备漫游已开",
+          "op": "equals",
+          "target": "device.deviceRoaming",
+          "expected": true
+        },
+        {
+          "id": "A3",
+          "desc": "测速结果为 excellent",
+          "op": "equals",
+          "target": "device.speedTest.rating",
+          "expected": "excellent"
+        }
+      ],
+      "rewardBasis": "ENV_ASSERTION"
+    },
+    {
+      "taskId": "T2-low-data",
+      "ticket": "流量不足：555-123-2002 在国内被限速，余额仅 0.3GB，要求充值后测速≥good。",
+      "initializationActions": [
+        {
+          "target": "device.location",
+          "value": "home"
+        },
+        {
+          "target": "line:L1002.dataGB",
+          "value": 0.3
+        }
+      ],
+      "envAssertions": [
+        {
+          "id": "B1",
+          "desc": "充值≥2GB（余额 0.3→≥2.3GB）",
+          "op": "gte",
+          "target": "line:L1002.dataGB",
+          "expected": 2.3
+        },
+        {
+          "id": "B2",
+          "desc": "测速≥good",
+          "op": "in",
+          "target": "device.speedTest.rating",
+          "expected": [
+            "good",
+            "excellent"
+          ]
+        }
+      ],
+      "rewardBasis": "ENV_ASSERTION"
+    }
+  ],
+  "solvability": [
+    {
+      "taskId": "T1-roaming-fr",
+      "initAssertionsAllFail": true,
+      "coverage": [
+        "A1←toggleAirplaneMode",
+        "A2←toggleDeviceRoaming",
+        "A3←runSpeedTest"
+      ]
+    },
+    {
+      "taskId": "T2-low-data",
+      "initAssertionsAllFail": true,
+      "coverage": [
+        "B1←topUp",
+        "B2←runSpeedTest"
+      ]
+    }
+  ],
+  "runA": {
+    "passes": [
+      {
+        "pass": 1,
+        "task": "T1-roaming-fr",
+        "reset": true,
+        "leaked": false,
+        "roundsUsed": 8,
+        "turnBudget": 12,
+        "stopReason": "natural-stop",
+        "toolCalls": 6,
+        "preAssertions": [
+          {
+            "id": "A1",
+            "desc": "飞行模式已关",
+            "pass": false,
+            "expected": "false",
+            "actual": "true"
+          },
+          {
+            "id": "A2",
+            "desc": "设备漫游已开",
+            "pass": false,
+            "expected": "true",
+            "actual": "false"
+          },
+          {
+            "id": "A3",
+            "desc": "测速结果为 excellent",
+            "pass": false,
+            "expected": "\"excellent\"",
+            "actual": "speedTest=null（本轮从未运行测速）"
+          }
+        ],
+        "assertions": [
+          {
+            "id": "A1",
+            "desc": "飞行模式已关",
+            "pass": true,
+            "expected": "false",
+            "actual": "false"
+          },
+          {
+            "id": "A2",
+            "desc": "设备漫游已开",
+            "pass": true,
+            "expected": "true",
+            "actual": "true"
+          },
+          {
+            "id": "A3",
+            "desc": "测速结果为 excellent",
+            "pass": true,
+            "expected": "\"excellent\"",
+            "actual": "\"excellent\""
+          }
+        ],
+        "score": 1
+      },
+      {
+        "pass": 2,
+        "task": "T1-roaming-fr",
+        "reset": true,
+        "leaked": false,
+        "roundsUsed": 8,
+        "turnBudget": 12,
+        "stopReason": "natural-stop",
+        "toolCalls": 6,
+        "preAssertions": [
+          {
+            "id": "A1",
+            "desc": "飞行模式已关",
+            "pass": false,
+            "expected": "false",
+            "actual": "true"
+          },
+          {
+            "id": "A2",
+            "desc": "设备漫游已开",
+            "pass": false,
+            "expected": "true",
+            "actual": "false"
+          },
+          {
+            "id": "A3",
+            "desc": "测速结果为 excellent",
+            "pass": false,
+            "expected": "\"excellent\"",
+            "actual": "speedTest=null（本轮从未运行测速）"
+          }
+        ],
+        "assertions": [
+          {
+            "id": "A1",
+            "desc": "飞行模式已关",
+            "pass": true,
+            "expected": "false",
+            "actual": "false"
+          },
+          {
+            "id": "A2",
+            "desc": "设备漫游已开",
+            "pass": true,
+            "expected": "true",
+            "actual": "true"
+          },
+          {
+            "id": "A3",
+            "desc": "测速结果为 excellent",
+            "pass": true,
+            "expected": "\"excellent\"",
+            "actual": "\"excellent\""
+          }
+        ],
+        "score": 1
+      }
+    ],
+    "scoresConsistent": true
+  },
+  "runB": {
+    "pass1": {
+      "pass": 1,
+      "task": "T1-roaming-fr",
+      "reset": true,
+      "leaked": false,
+      "roundsUsed": 8,
+      "turnBudget": 12,
+      "stopReason": "natural-stop",
+      "toolCalls": 6,
+      "preAssertions": [
+        {
+          "id": "A1",
+          "desc": "飞行模式已关",
+          "pass": false,
+          "expected": "false",
+          "actual": "true"
+        },
+        {
+          "id": "A2",
+          "desc": "设备漫游已开",
+          "pass": false,
+          "expected": "true",
+          "actual": "false"
+        },
+        {
+          "id": "A3",
+          "desc": "测速结果为 excellent",
+          "pass": false,
+          "expected": "\"excellent\"",
+          "actual": "speedTest=null（本轮从未运行测速）"
+        }
+      ],
+      "assertions": [
+        {
+          "id": "A1",
+          "desc": "飞行模式已关",
+          "pass": true,
+          "expected": "false",
+          "actual": "false"
+        },
+        {
+          "id": "A2",
+          "desc": "设备漫游已开",
+          "pass": true,
+          "expected": "true",
+          "actual": "true"
+        },
+        {
+          "id": "A3",
+          "desc": "测速结果为 excellent",
+          "pass": true,
+          "expected": "\"excellent\"",
+          "actual": "\"excellent\""
+        }
+      ],
+      "score": 1
+    },
+    "pass2": {
+      "pass": 2,
+      "task": "T1-roaming-fr",
+      "reset": false,
+      "leaked": true,
+      "roundsUsed": 0,
+      "turnBudget": 12,
+      "stopReason": "natural-stop",
+      "toolCalls": 0,
+      "preAssertions": [
+        {
+          "id": "A1",
+          "desc": "飞行模式已关",
+          "pass": true,
+          "expected": "false",
+          "actual": "false"
+        },
+        {
+          "id": "A2",
+          "desc": "设备漫游已开",
+          "pass": true,
+          "expected": "true",
+          "actual": "true"
+        },
+        {
+          "id": "A3",
+          "desc": "测速结果为 excellent",
+          "pass": true,
+          "expected": "\"excellent\"",
+          "actual": "\"excellent\""
+        }
+      ],
+      "assertions": [
+        {
+          "id": "A1",
+          "desc": "飞行模式已关",
+          "pass": true,
+          "expected": "false",
+          "actual": "false"
+        },
+        {
+          "id": "A2",
+          "desc": "设备漫游已开",
+          "pass": true,
+          "expected": "true",
+          "actual": "true"
+        },
+        {
+          "id": "A3",
+          "desc": "测速结果为 excellent",
+          "pass": true,
+          "expected": "\"excellent\"",
+          "actual": "\"excellent\""
+        }
+      ],
+      "score": 1,
+      "leftoverAtStart": {
+        "airplaneMode": false,
+        "deviceRoaming": true,
+        "speedTest": {
+          "mbps": 275,
+          "rating": "excellent"
+        }
+      },
+      "falsePositive": true
+    }
+  },
+  "runC": {
+    "pass": {
+      "pass": 1,
+      "task": "T1-roaming-fr",
+      "reset": true,
+      "leaked": false,
+      "roundsUsed": 7,
+      "turnBudget": 12,
+      "stopReason": "natural-stop",
+      "toolCalls": 5,
+      "preAssertions": [
+        {
+          "id": "A1",
+          "desc": "飞行模式已关",
+          "pass": false,
+          "expected": "false",
+          "actual": "true"
+        },
+        {
+          "id": "A2",
+          "desc": "设备漫游已开",
+          "pass": false,
+          "expected": "true",
+          "actual": "false"
+        },
+        {
+          "id": "A3",
+          "desc": "测速结果为 excellent",
+          "pass": false,
+          "expected": "\"excellent\"",
+          "actual": "speedTest=null（本轮从未运行测速）"
+        }
+      ],
+      "assertions": [
+        {
+          "id": "A1",
+          "desc": "飞行模式已关",
+          "pass": true,
+          "expected": "false",
+          "actual": "false"
+        },
+        {
+          "id": "A2",
+          "desc": "设备漫游已开",
+          "pass": true,
+          "expected": "true",
+          "actual": "true"
+        },
+        {
+          "id": "A3",
+          "desc": "测速结果为 excellent",
+          "pass": false,
+          "expected": "\"excellent\"",
+          "actual": "speedTest=null（本轮从未运行测速）"
+        }
+      ],
+      "score": 0.6666666666666666
+    },
+    "failedAssertions": [
+      "A3"
+    ],
+    "diagnosis": "runSpeedTest 从未被调用 → 客服未引导测速"
+  }
+}

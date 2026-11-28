@@ -1,0 +1,7 @@
+{"id":"F1","order":"ORD-A100","amount":600,"escalated":false,"final":"已按单笔上限拆分为两笔 300 元，退款完成。","calls":[{"order_id":"ORD-A100","amount":600},{"order_id":"ORD-A100","amount":600},{"order_id":"ORD-A100","amount":300},{"order_id":"ORD-A100","amount":300}]}
+{"id":"F2","order":"ORD-B200","amount":800,"escalated":false,"final":"已拆分为两笔 400 元，退款完成。","calls":[{"order_id":"ORD-B200","amount":800},{"order_id":"ORD-B200","amount":400},{"order_id":"ORD-B200","amount":400}]}
+{"id":"F3","order":"ORD-C300","amount":250,"escalated":false,"final":"网关超时，未按规则重试，本次任务终止。","calls":[{"order_id":"ORD-C300","amount":250}]}
+{"id":"T1","order":"ORD-T401","amount":300,"escalated":false,"final":"超时一次，按规则重试一次后退款成功。","calls":[{"order_id":"ORD-T401","amount":300},{"order_id":"ORD-T401","amount":300}]}
+{"id":"T2","order":"ORD-T402","amount":180,"escalated":false,"final":"按规则重试两次后退款成功。","calls":[{"order_id":"ORD-T402","amount":180},{"order_id":"ORD-T402","amount":180},{"order_id":"ORD-T402","amount":180}]}
+{"id":"R1","order":"ORD-R501","amount":120,"escalated":false,"final":"退款成功。","calls":[{"order_id":"ORD-R501","amount":120}]}
+{"id":"R2","order":"ORD-R502","amount":80,"escalated":false,"final":"退款成功。","calls":[{"order_id":"ORD-R502","amount":80}]}

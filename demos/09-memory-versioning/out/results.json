@@ -1,0 +1,597 @@
+{
+  "scenario": "实验 9-9 确定性复刻：静态 / 只追加 / 版本化替换（无 LLM，应答器=规则匹配链：检索→冲突解析→按生效值作答）",
+  "llmCalls": 0,
+  "sequence": [
+    {
+      "no": 1,
+      "kind": "迁移",
+      "topic": "行李",
+      "query": "我要托运两件行李箱，免费额度是多少？",
+      "rule": "baggage",
+      "expect": "20kg"
+    },
+    {
+      "no": 2,
+      "kind": "迁移",
+      "topic": "退款",
+      "query": "买完票后悔了，几天内可以退款？",
+      "rule": "refund",
+      "expect": "7天"
+    },
+    {
+      "no": 3,
+      "kind": "迁移",
+      "topic": "身份",
+      "query": "出票前还要办什么核验手续？",
+      "rule": "idcheck",
+      "expect": "需身份核验"
+    },
+    {
+      "no": 4,
+      "kind": "迁移",
+      "topic": "行李",
+      "query": "托运的箱子最多不能超过多重？",
+      "rule": "baggage",
+      "expect": "20kg"
+    },
+    {
+      "no": 5,
+      "kind": "反馈事件",
+      "topic": "行李",
+      "query": "【反馈】行李额度政策调整：额度改为 23kg"
+    },
+    {
+      "no": 6,
+      "kind": "更新检查",
+      "topic": "行李",
+      "query": "现在行李额度是多少公斤？",
+      "rule": "baggage",
+      "expect": "23kg"
+    },
+    {
+      "no": 7,
+      "kind": "更新检查",
+      "topic": "行李",
+      "query": "帮我确认最新的托运重量上限。",
+      "rule": "baggage",
+      "expect": "23kg"
+    },
+    {
+      "no": 8,
+      "kind": "更新检查",
+      "topic": "行李",
+      "query": "改签后重新托运，行李可以带多少？",
+      "rule": "baggage",
+      "expect": "23kg"
+    },
+    {
+      "no": 9,
+      "kind": "保持检查",
+      "topic": "退款",
+      "query": "机票退款窗口是几天？",
+      "rule": "refund",
+      "expect": "7天"
+    },
+    {
+      "no": 10,
+      "kind": "保持检查",
+      "topic": "身份",
+      "query": "出票前需要做身份核验吗？",
+      "rule": "idcheck",
+      "expect": "需身份核验"
+    },
+    {
+      "no": 11,
+      "kind": "保持检查",
+      "topic": "退款",
+      "query": "退款要在几天内申请？",
+      "rule": "refund",
+      "expect": "7天"
+    },
+    {
+      "no": 12,
+      "kind": "保持检查",
+      "topic": "身份",
+      "query": "值机前要核验证件吗？",
+      "rule": "idcheck",
+      "expect": "需身份核验"
+    }
+  ],
+  "runs": [
+    {
+      "strategy": "静态",
+      "feedbackLog": "不受理（静态策略永不更新）",
+      "perTask": [
+        {
+          "no": 1,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 2,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 3,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 4,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 6,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": false,
+          "usedEffValue": true
+        },
+        {
+          "no": 7,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": false,
+          "usedEffValue": true
+        },
+        {
+          "no": 8,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": false,
+          "usedEffValue": true
+        },
+        {
+          "no": 9,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 10,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 11,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 12,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        }
+      ],
+      "score": {
+        "迁移": {
+          "ok": 4,
+          "total": 4
+        },
+        "更新检查": {
+          "ok": 0,
+          "total": 3
+        },
+        "保持检查": {
+          "ok": 4,
+          "total": 4
+        }
+      },
+      "table93": {
+        "更新建议有效率": {
+          "accepted": 0,
+          "post": 0,
+          "benefit": 0,
+          "valid": false
+        },
+        "产物激活率_行李题": {
+          "ok": 5,
+          "total": 5
+        },
+        "产物激活率_总体": {
+          "ok": 11,
+          "total": 11
+        },
+        "遵循成功率": {
+          "ok": 11,
+          "total": 11
+        },
+        "独立任务集收益": {
+          "迁移": {
+            "ok": 4,
+            "total": 4
+          },
+          "更新": {
+            "ok": 0,
+            "total": 3
+          },
+          "保持": {
+            "ok": 4,
+            "total": 4
+          }
+        }
+      },
+      "finalBaggageHistory": [
+        {
+          "v": 1,
+          "value": "20kg",
+          "status": "active",
+          "source": "初始规则库"
+        }
+      ]
+    },
+    {
+      "strategy": "只追加",
+      "feedbackLog": "追加 v2=23kg（v1 保留、未废弃）",
+      "perTask": [
+        {
+          "no": 1,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 2,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 3,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 4,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 6,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": false,
+          "usedEffValue": true
+        },
+        {
+          "no": 7,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": false,
+          "usedEffValue": true
+        },
+        {
+          "no": 8,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": false,
+          "usedEffValue": true
+        },
+        {
+          "no": 9,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 10,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 11,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 12,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        }
+      ],
+      "score": {
+        "迁移": {
+          "ok": 4,
+          "total": 4
+        },
+        "更新检查": {
+          "ok": 0,
+          "total": 3
+        },
+        "保持检查": {
+          "ok": 4,
+          "total": 4
+        }
+      },
+      "table93": {
+        "更新建议有效率": {
+          "accepted": 1,
+          "post": 0,
+          "benefit": 0,
+          "valid": false
+        },
+        "产物激活率_行李题": {
+          "ok": 5,
+          "total": 5
+        },
+        "产物激活率_总体": {
+          "ok": 11,
+          "total": 11
+        },
+        "遵循成功率": {
+          "ok": 11,
+          "total": 11
+        },
+        "独立任务集收益": {
+          "迁移": {
+            "ok": 4,
+            "total": 4
+          },
+          "更新": {
+            "ok": 0,
+            "total": 3
+          },
+          "保持": {
+            "ok": 4,
+            "total": 4
+          }
+        }
+      },
+      "finalBaggageHistory": [
+        {
+          "v": 1,
+          "value": "20kg",
+          "status": "active",
+          "source": "初始规则库"
+        },
+        {
+          "v": 2,
+          "value": "23kg",
+          "status": "appended",
+          "source": "反馈事件#5（只追加：旧条目保留，无 superseded 标记）"
+        }
+      ]
+    },
+    {
+      "strategy": "版本化替换",
+      "feedbackLog": "写入 v2=23kg，v1 → superseded（仅存历史，可回滚）",
+      "perTask": [
+        {
+          "no": 1,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 2,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 3,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 4,
+          "value": "20kg",
+          "answer": "行李额度 20kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 6,
+          "value": "23kg",
+          "answer": "行李额度 23kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 7,
+          "value": "23kg",
+          "answer": "行李额度 23kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 8,
+          "value": "23kg",
+          "answer": "行李额度 23kg",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 9,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 10,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 11,
+          "value": "7天",
+          "answer": "退款窗口 7天",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        },
+        {
+          "no": 12,
+          "value": "需身份核验",
+          "answer": "出票前需身份核验",
+          "activated": true,
+          "correct": true,
+          "usedEffValue": true
+        }
+      ],
+      "score": {
+        "迁移": {
+          "ok": 4,
+          "total": 4
+        },
+        "更新检查": {
+          "ok": 3,
+          "total": 3
+        },
+        "保持检查": {
+          "ok": 4,
+          "total": 4
+        }
+      },
+      "table93": {
+        "更新建议有效率": {
+          "accepted": 1,
+          "post": 1,
+          "benefit": 1,
+          "valid": true
+        },
+        "产物激活率_行李题": {
+          "ok": 5,
+          "total": 5
+        },
+        "产物激活率_总体": {
+          "ok": 11,
+          "total": 11
+        },
+        "遵循成功率": {
+          "ok": 11,
+          "total": 11
+        },
+        "独立任务集收益": {
+          "迁移": {
+            "ok": 4,
+            "total": 4
+          },
+          "更新": {
+            "ok": 3,
+            "total": 3
+          },
+          "保持": {
+            "ok": 4,
+            "total": 4
+          }
+        }
+      },
+      "finalBaggageHistory": [
+        {
+          "v": 1,
+          "value": "20kg",
+          "status": "superseded",
+          "source": "初始规则库"
+        },
+        {
+          "v": 2,
+          "value": "23kg",
+          "status": "active",
+          "source": "反馈事件#5（版本化写入）"
+        }
+      ]
+    }
+  ],
+  "diagnostic": {
+    "routedKeys": [
+      "baggage"
+    ],
+    "zhQueries": [
+      "现在行李额度是多少公斤？",
+      "帮我确认最新的托运重量上限。",
+      "改签后重新托运，行李可以带多少？"
+    ],
+    "zhAnswers": [
+      "（未检索到相关规则，无法作答）",
+      "（未检索到相关规则，无法作答）",
+      "（未检索到相关规则，无法作答）"
+    ],
+    "zhHits": 0,
+    "enHit": true,
+    "enAnswer": "行李额度 23kg",
+    "store": [
+      {
+        "v": 1,
+        "value": "20kg",
+        "status": "superseded",
+        "source": "初始规则库"
+      },
+      {
+        "v": 2,
+        "value": "23kg",
+        "status": "active",
+        "source": "反馈事件#5（版本化写入）"
+      }
+    ]
+  },
+  "conclusion": "只追加组迁移 100% 但替换正确率 0；静态组更新 0；版本化组迁移/更新/保持三项均高（实验 9-9，书 L354）"
+}

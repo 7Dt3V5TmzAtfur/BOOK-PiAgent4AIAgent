@@ -1,0 +1,6 @@
+{
+ "app_idem": {
+  "refund:order:12345:notify:app:v1": "app_msg_1"
+ },
+ "sms_sent_count": 1
+}

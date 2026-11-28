@@ -1,0 +1,8 @@
+{
+  "task": "gc-1",
+  "depth": 3,
+  "spentSoFar": 40,
+  "atMs": 611,
+  "phase": "安全点保存进度（优雅终止，书 L201）",
+  "ack": true
+}

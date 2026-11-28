@@ -1,0 +1,112 @@
+{
+ "tasks": {
+  "T-1": {
+   "id": "T-1",
+   "thread": "pay:order:12345",
+   "correlation": [
+    "order:12345"
+   ],
+   "status": "done",
+   "notes": [
+    "支付回调：退款成功（状态型事件，仅记轨迹；无回复路径，chapter6.md:173）"
+   ],
+   "pending_calls": []
+  },
+  "T-2": {
+   "id": "T-2",
+   "thread": "queue:order:12345",
+   "correlation": [
+    "order:12345"
+   ],
+   "status": "done",
+   "notes": [
+    "SQS 事件：订单已退款（状态型事件，记轨迹）"
+   ],
+   "pending_calls": []
+  },
+  "T-3": {
+   "id": "T-3",
+   "thread": "email:conv:42",
+   "correlation": [
+    "order:12345"
+   ],
+   "status": "done",
+   "notes": [
+    "重启后查 sent_log 核实回执，未重发（chapter6.md:259/277）"
+   ],
+   "pending_calls": []
+  },
+  "T-4": {
+   "id": "T-4",
+   "thread": "app:conv:88",
+   "correlation": [
+    "order:12345"
+   ],
+   "status": "done",
+   "notes": [
+    "重启后携幂等键重发尝试，被渠道幂等键挡住（chapter6.md:277）"
+   ],
+   "pending_calls": []
+  },
+  "T-5": {
+   "id": "T-5",
+   "thread": "sms:conv:+86138****0000",
+   "correlation": [
+    "order:12345"
+   ],
+   "status": "needs_human",
+   "notes": [
+    "回复标待人工确认：sms 渠道无幂等键、无可查的已发送记录（chapter6.md:277）"
+   ],
+   "pending_calls": []
+  },
+  "T-6": {
+   "id": "T-6",
+   "thread": "audit:order:12345",
+   "correlation": [
+    "order:12345"
+   ],
+   "status": "done",
+   "notes": [
+    "发起延迟工具调用 query_refund_status(call_77)，等结果到达再决策",
+    "tool.result(call_77)=refund_status=completed → 数据到达，决策继续：退款状态 completed，对账通过，任务完成"
+   ],
+   "pending_calls": []
+  }
+ },
+ "outbox": [
+  {
+   "outbox_id": "ob-1",
+   "task_id": "T-3",
+   "channel": "email",
+   "target": "customer@example.com",
+   "intent": "退款进度：order:12345 已完成（邮件通知）",
+   "idem_key": "refund:order:12345:notify:email:v1",
+   "receipt_status": "confirmed",
+   "sent_ref": "smtp-0001",
+   "receipt": "查已发送记录 sent_log 核实：smtp-0001 已发出 → 不重发"
+  },
+  {
+   "outbox_id": "ob-2",
+   "task_id": "T-4",
+   "channel": "app_chat",
+   "target": "app:conv:88",
+   "intent": "退款进度：order:12345 已完成（App 对话通知）",
+   "idem_key": "refund:order:12345:notify:app:v1",
+   "receipt_status": "confirmed",
+   "sent_ref": "app_msg_1",
+   "receipt": "携幂等键 refund:order:12345:notify:app:v1 重发尝试 → 渠道幂等键命中原消息 app_msg_1 → 未产生新发送"
+  },
+  {
+   "outbox_id": "ob-3",
+   "task_id": "T-5",
+   "channel": "sms",
+   "target": "+86138****0000",
+   "intent": "退款进度：order:12345 已完成（短信通知）",
+   "idem_key": "refund:order:12345:notify:sms:v1",
+   "receipt_status": "needs_human",
+   "sent_ref": null,
+   "receipt": "短信渠道：无幂等键、无法查询已发送 → 无法核实是否已发出，标待人工确认（不盲目重发）"
+  }
+ ]
+}

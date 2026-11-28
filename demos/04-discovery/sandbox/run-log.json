@@ -1,0 +1,21 @@
+{
+  "model": "sn-deepseek-v4-1-flash-1017",
+  "task": "把订单 #123 标记为已发货。",
+  "modeA": {
+    "rounds": 2,
+    "promptTokens": 5390,
+    "completed": true
+  },
+  "modeB": {
+    "rounds": 3,
+    "promptTokens": 3178,
+    "completed": true,
+    "loadedDefs": [
+      "mark_order_shipped"
+    ]
+  },
+  "savingsPercent": 41,
+  "rateLimitWaits": 0,
+  "waitedMs": 0,
+  "at": "2026-11-28T13:51:22.633Z"
+}

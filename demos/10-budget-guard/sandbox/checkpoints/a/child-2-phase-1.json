@@ -1,0 +1,7 @@
+{
+  "task": "child-2",
+  "depth": 2,
+  "spentSoFar": 40,
+  "atMs": 3,
+  "phase": "第 1 段工作完成（spend → checkpoint → sleep 安全点）"
+}

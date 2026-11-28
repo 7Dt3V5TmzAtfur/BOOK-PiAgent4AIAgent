@@ -1,0 +1,36 @@
+[
+  {
+    "trajectory": "T1",
+    "taskFamily": "price-query",
+    "taskType": "price-query（价格查询，单步工具调用）",
+    "requiredAbilities": [
+      "价格数据获取",
+      "工具容错切换"
+    ],
+    "actualStrategy": "超时→改用备用工具 B",
+    "errors": [
+      "1 次 tool A(A@1.0) 调用超时"
+    ],
+    "exceptions": [
+      "本查询(permanent-timeout 类)下 tool B 返回值与标准答案一致——B 的过期子集缺陷在此查询上未暴露"
+    ],
+    "draftHypothesis": "查询超时→改用备用工具 B（草案）"
+  },
+  {
+    "trajectory": "T2",
+    "taskFamily": "price-query",
+    "taskType": "price-query（价格查询，单步工具调用）",
+    "requiredAbilities": [
+      "价格数据获取",
+      "超时重试判断"
+    ],
+    "actualStrategy": "超时→重试原工具 A（重试即成功，未换工具）",
+    "errors": [
+      "1 次 tool A(A@1.0) 调用超时"
+    ],
+    "exceptions": [
+      "同一查询重试 A 即成功；若此刻改换 B 将拿到过期子集数据(与内置标准答案不符)"
+    ],
+    "draftHypothesis": "查询超时→先重试原工具 A（草案）"
+  }
+]
