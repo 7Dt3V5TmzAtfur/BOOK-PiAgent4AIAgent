@@ -2,12 +2,21 @@
 // 对应 ai-agent-book/book/chapter6.md §接入层：多种来源，一种事件（L133-214）：dedupe_key 三种语义（L171：客户端消息 ID /
 // 投递 ID·分区与位点 / 业务幂等键）；线程内顺序承诺、迟到旧状态靠 occurred_at 识别（L178）；关联走 correlation 不改写线程（L180）；
 // 先写接入日志、后确认来源（L184）；接入日志只增不改（L186）。运行：node main.ts [A|B] 缺省跑两档对比；确定性 demo，不调用 LLM
+//
+// 机制地图：[1] 构建接入层（DEDUPE_CONFIG 去重键声明 + 四个适配器）→ [2] config-A 重放 7 条原始消息
+// （webhook/kafka 用业务幂等键，Kafka 事件在接入时被挡下）→ [3] config-B 重放同一批（投递 ID/分区位点，Kafka 进日志、
+// 运行时靠任务状态兜底）→ [4] 自检（坏签名/坏令牌在信封构造之前被拒收）→ [5] 两份接入日志全文与统计对比。
+// 主路径：Adapter.deliver（verify → build_envelope → 先写日志后 ack）→ Runtime.process（按 thread 分组）→ 消息型/状态型分道处理。
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+// 最小 JSON 递归类型：只用于给 raw/envelope 的动态字段做类型收窄（不引第三方 schema 库）——
+// 机制本体的重点在信封的字段语义，不在解析器的完备性。
 type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
 type Raw = { [k: string]: Json };
 // 接入层统一信封（字段与书 L156-166 同构）
+// 信封只收"到达时就能确定的事实"（chapter6.md:152）：id/来源/去重键/线程/关联/内容/raw_ref/reply/时间——
+// reply 为 null 表示该来源没有回复路径（chapter6.md:173），运行时之后要用别的信封的 reply 补（见 notifyCustomer）。
 interface Envelope { id: string; source: { [k: string]: Json }; dedupe_key: string; thread: string; kind: string;
   correlation: string[]; content: { [k: string]: Json }; raw_ref: string; reply: Json; occurred_at: string; expires_at: null; }
 const SANDBOX = join(import.meta.dirname, "sandbox"); // 运行时文件全部限制在 demo 目录 sandbox/ 内
@@ -22,6 +31,8 @@ const DEDUPE_CONFIG: Record<string, { webhook: string; kafka: string }> =
 const WEBHOOK_SECRET = "whsec_payment_2026"; // webhook HMAC 共享密钥
 const APP_TOKEN = "tok_app_conv_88", WECOM_TOKEN = "tok_wecom_after_sales", KAFKA_TOKEN = "tok_kafka_order_svc";
 // 按 json.dumps(ensure_ascii=False) 默认风格序列化（", "/": " 分隔、非 ASCII 不转义），使输出与原 Python 版逐行可对照
+// 为什么手写序列化器而不直接 JSON.stringify：Python 版 float 保留 129.0 形态（PyFloat）、键序默认按插入序——
+// 与 Python 版做逐字节对拍靠它；sort=true 仅用于 webhook HMAC 签名（签名前把载荷键序规范化，防止键序抖动）。
 function pyJson(v: unknown, sort = false): string {
   if (v === null || v === undefined) return "null";
   if (typeof v === "string") return JSON.stringify(v);
@@ -46,6 +57,9 @@ const tokenOk = (raw: Raw, field: string, expected: string) => eq(String(raw[fie
 class PyFloat { repr: string; constructor(repr: string) { this.repr = repr; } valueOf() { return Number(this.repr); } } // Python float：repr 保留 129.0 形态
 
 class RefundTask { // 任务状态由运行时维护（chapter6.md:194）；来源进度归适配器、分派进度归路由（L188-196）
+  // statesSeen 记"同名状态事件 → 最近一次处理的 occurred_at"：迟到的旧状态（occurred_at 更早）只记轨迹不改状态
+  // （chapter6.md:178）；trajectory 是"发生了什么"的完整流水，要不要唤醒模型另由判定给出（chapter6.md:203）——
+  // 轨迹与唤醒分离，丢信息与丢决策不是一回事。
   tid: string | null = null;
   subscribedThreads: string[] = []; correlations = new Set<string>(); cardRef: string | null = null; state = "OPEN";
   statesSeen = new Map<string, string>(); // 同名状态事件 → 已处理的 occurred_at（L178 迟到旧状态判据）
@@ -57,6 +71,9 @@ class RefundTask { // 任务状态由运行时维护（chapter6.md:194）；来�
 }
 
 class Runtime { // seen-set 去重 + 接入日志（只增不改，L186）+ 按 thread 分组的运行时处理（L178）
+  // threads 保存每条线程的 (到达序, 标记)：跨线程可交错、线程内不颠倒，printSummary 的线程视图直接由此渲染；
+  // seen 是内存 seen-set（重放靠进程重启清空）——内存态不抗重启是它的边界，工业实现要落到唯一约束存储
+  // （chapter6.md:186；README「观察什么」的 seen-set 边界条目）。
   seen = new Set<string>(); logLines: Envelope[] = []; arrival = 0; task = new RefundTask(); // seen-set 按 dedupe_key
   threads = new Map<string, [number, string][]>(); // thread -> [(到达序, 标记)]，跨线程可交错
   threadLastText = new Map<string, string>(); // thread -> 上一条消息摘要（线程内顺序承诺，L178）
@@ -75,6 +92,9 @@ class Runtime { // seen-set 去重 + 接入日志（只增不改，L186）+ 按 
     if (env.kind === "message") this.processMessage(env, env.thread, n, summary);
     else this.processStatus(env, env.thread, n);
   }
+  // 消息型事件的处理：首条创建任务并订阅对话线程（chapter6.md:208），后续按「上一条→本条」打印线程内顺序承诺
+  // （chapter6.md:178——承诺只在单条线程内成立，跨线程无此约束）；卡片点击走 wecom_card 分支补关联对象并改任务状态
+  // （chapter6.md:209），其余用户消息进轨迹（消息型成批不丢弃，chapter6.md:203）。
   private processMessage(env: Envelope, th: string, n: number, summary: string): void {
     const prev = this.threadLastText.get(th); this.threadLastText.set(th, summary);
     if (this.task.tid === null) { // 步骤 1：路由按 correlation 创建退款任务，任务订阅对话线程（chapter6.md:208）
@@ -95,6 +115,9 @@ class Runtime { // seen-set 去重 + 接入日志（只增不改，L186）+ 按 
       console.log(`   运行时（模拟）：消息型事件成批不丢弃（chapter6.md:203）；模型唤醒 → 轨迹 += 「${env.content.text}」`);
     }
   }
+  // 状态型事件过两道闸（都命中则压成"只记轨迹不唤醒模型"）：① 迟到的旧状态——occurred_at 早于已处理的同名状态
+  // （chapter6.md:178，乱序来源的兜底判定）；② 任务里退款已确认——后续同主题状态不再唤醒模型（chapter6.md:211）。
+  // 两道闸都不拦才改任务状态，并可能在 REFUND_SUCCESS 时触发顾客通知。
   private processStatus(env: Envelope, th: string, n: number): void {
     if (this.task.tid === null) this.task.tid = "task_refund_" + env.correlation[0].split(":")[1]; // 防御：状态先于对话到达
     const sub = this.task.subscribe(th);
@@ -116,6 +139,9 @@ class Runtime { // seen-set 去重 + 接入日志（只增不改，L186）+ 按 
     const money = env.content.amount == null ? "退款已原路退回" : `¥${Number(env.content.amount).toFixed(2)} 原路退回`;
     console.log(`   顾客通知：取步骤 1 对话线程信封的 reply=${pyJson(this.task.conversationReply)}，经 App 出站适配器通知顾客（chapter6.md:212）→ 「订单 ${env.correlation[0].split(":")[1]} 退款成功（${env.content.state}），${money}」`);
   }
+  // 摘要三行：线程视图（到达序全局交错、线程内不乱）、任务状态与轨迹、统计计数——config-A/B 的差异
+  // （入日志/被去重/只记轨迹）在 [5] 统计对比里并排呈现；config-A 的线程视图缺 Kafka 线程，
+  // 因为⑦在接入层就被业务幂等键挡下、从未建线程（README「观察什么」已核对）。
   printSummary(): void {
     const view = [...this.threads.entries()].map(([th, evs]) => `${th}=[${evs.map(([s, m]) => `#${s}${m}`).join(" ")}]`).join("  ");
     console.log(`   线程视图（四来源四线程，chapter6.md:180；到达序交错可见，线程内不颠倒）：${view}`);
@@ -125,6 +151,9 @@ class Runtime { // seen-set 去重 + 接入日志（只增不改，L186）+ 按 
 }
 
 abstract class Adapter { // 每个适配器只做三件事：verify（未验证拒收，L170）→ build_envelope → deliver（先写日志后确认，L184）
+  // 模板方法模式：deliver 把流水线顺序固定死，子类只填 verify/buildEnvelope/ack 三个钩子——「先写日志后确认」
+  // 因此在任何子类里都不可能被颠倒（chapter6.md:184）。重复事件仍 ack 是为止住来源继续重投：推送型来源
+  // 时限内收不到成功回执就会再推，去重挡得住重复、挡不住无限重试。
   name = "?"; semantic = "?";
   abstract verify(raw: Raw): [boolean, string];
   abstract buildEnvelope(raw: Raw): Envelope;
@@ -148,6 +177,9 @@ abstract class Adapter { // 每个适配器只做三件事：verify（未验证�
       console.log(`   线程处理：无 —— 未进入接入日志`);
       return;
     }
+    // 新事件的三个动作按序：保存原始载荷（raw_ref 指向的落盘文件，重投不重写）→ 追加日志行 → seen-set 登记——
+    // 这个顺序保证"日志里有的事件，重放一定能重放出来"；随后才 ack（先写日志后确认，chapter6.md:184），
+    // ack 时间用真实时钟打印，直观呈现 written→acked 的先后与代价。
     this.saveRaw(rt, env, raw); const seq = rt.appendLog(env); rt.seen.add(key); rt.stats.written++;
     console.log(`        written → 接入日志 L${seq}（只增不改，chapter6.md:186）`);
     const [ackHow, ackWhen] = this.ack(raw, false);
@@ -157,6 +189,8 @@ abstract class Adapter { // 每个适配器只做三件事：verify（未验证�
 }
 
 class AppChatAdapter extends Adapter { // App 长连接消息：dedupe=客户端消息 ID（L145/171），线程=一段对话（L178），reply=原对话（L148）
+  // 客户端消息 ID 的语义边界：重发同 msg_id 被挡（②），msg_1030 是另一条消息正常进日志（③）——
+  // 用户对话"两次说退款"就是两条消息，去重键必须来自消息本身而非内容。
   name = "app_chat"; semantic = "客户端消息 ID（顾客两次说“退款”是两条消息，chapter6.md:171）";
   verify(raw: Raw): [boolean, string] { return [tokenOk(raw, "conn_token", APP_TOKEN), "连接令牌不匹配（未验证，拒收）"]; }
   buildEnvelope(raw: Raw): Envelope {
@@ -225,6 +259,9 @@ class KafkaOrderAdapter extends Adapter { // Kafka 分区事件：dedupe=分区�
   ack(_raw: Raw, dup: boolean): [string, string] { return [`提交位点${dup ? "（重复事件不重复消费）" : ""}`, ts()]; }
 }
 
+// 7 条原始消息复刻书的退款走查（chapter6.md:208-212）：②同 msg_id 重发、⑥同 delivery_id 重投、⑦ Kafka 的
+// occurred_at 早于⑤ 0.5 秒（迟到的旧状态）——三种去重键语义与迟到判定在同一事件流上各有一次出场；
+// 每条带 marker（①-⑦）供线程视图与日志行对号。
 function scenarioMessages(): [string, string, Raw, string][] { // 默认场景 = chapter6.md:208-212 退款走查，7 条原始消息按序重放
   const wpay: Raw = { refund_id: "RF-9012", order: "order:12345", state: "REFUND_SUCCESS", amount: new PyFloat("129.0") };
   const kpay: Raw = { refund_id: "RF-9012", order: "order:12345", state: "REFUND_SUCCESS" };
@@ -239,6 +276,8 @@ function scenarioMessages(): [string, string, Raw, string][] { // 默认场景 =
   ];
 }
 
+// 每档一个 Runtime + 一组按 DEDUPE_CONFIG 配置的适配器：两档重放同一事件流，唯一变量是去重键声明——
+// "能挡住哪些重复，取决于适配器声明了什么去重键"（chapter6.md:214）由此显形。
 function runConfig(label: string): Runtime {
   const mode = DEDUPE_CONFIG[label];
   const adapters: Record<string, Adapter> = { app_chat: new AppChatAdapter(), wecom: new WeComCardAdapter(),
@@ -250,6 +289,8 @@ function runConfig(label: string): Runtime {
   return rt;
 }
 
+// 只增不改的收件箱在此全文重印：L1..Ln 就是写入顺序（append-only 的可见形态）；统计对比是两档唯一的分叉点，
+// 差的 1 条正是 config-A 挡下、config-B 放行的 Kafka 事件——挡下的次数以 dedupe_blocked 形态留在被去重计数里。
 function printComparison(results: Record<string, Runtime>): void {
   console.log("接入日志 JSONL 全文（只增不改的收件箱，chapter6.md:186；按写入顺序 L1..Ln）：");
   for (const [label, rt] of Object.entries(results)) {
@@ -264,6 +305,8 @@ function printComparison(results: Record<string, Runtime>): void {
   console.log("   边界（chapter6.md:214）：能挡住哪些重复，取决于适配器声明了什么去重键；没挡住的（config-B 的 Kafka 事件），靠任务状态判断。");
 }
 
+// 自检单独开 Runtime：坏 HMAC 签名与坏令牌的两条消息都必须在信封构造之前被拒收——"已验证"由适配器依据
+// 签名/令牌判断（chapter6.md:170），正文里的自我介绍不算；日志行数必须为 0，拒收连日志都不写。
 function selftest(): void {
   console.log("[4] 自检：未验证的消息拒收（“已验证”由适配器依据签名、令牌判断，chapter6.md:170；不计入上面统计）");
   const rt = new Runtime("selftest");
@@ -274,6 +317,8 @@ function selftest(): void {
   console.log(`   自检运行时接入日志行数 = ${rt.logLines.length}（应为 0：未验证的消息不写日志）`);
 }
 
+// 入口只编排段序：[1] 构建接入层 → [2]/[3] 两档重放 → [4] 自检 → [5] 对比。未知参数退出码 2（参数契约），
+// A/B 单跑用于调试；SANDBOX 产物每次运行清空重放，可反复重跑。
 function main(): void {
   mkdirSync(SANDBOX, { recursive: true });
   const arg = process.argv[2]?.toUpperCase();

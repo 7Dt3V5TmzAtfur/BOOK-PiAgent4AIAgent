@@ -9,7 +9,7 @@
 ## 先做什么
 
 - **Node ≥ 23.6**（类型剥离默认开启，`node` 可直接运行 `.ts`；本 demo 在 Node v26.4.0 实测通过）。22.6–23.5 可用 `node --experimental-strip-types main.ts`（其中 22.18+ 类型剥离已默认开启，flag 可省略）；更早版本不支持 `.ts` 直跑。旧版本行为系上游文档口径，本机仅 v26.4.0，未实测旧版。
-  - 说明：规格原文写作 `main.mjs`（零依赖单文件）；按 agent-lab 平台约定实现为 `main.ts`（仅用 erasable TS 语法、零依赖、单文件 299 行），运行机制与规格完全一致。
+  - 说明：规格原文写作 `main.mjs`（零依赖单文件）；按 agent-lab 平台约定实现为 `main.ts`（仅用 erasable TS 语法、零依赖、单文件 381 行），运行机制与规格完全一致。
 - 本地 OpenAI 兼容 LLM 服务：`http://127.0.0.1:3065/v1`，模型 `sn-deepseek-v4-1-flash-1017`（需支持 tool_calls）。启动方式随部署而定，端口可达即可，demo 无需其他配置。
 - 服务不可用（网络失败、429 冷却、402 余额不足等）时 demo 照常运行：自动切换到内置固定分析脚本（codemode）与预置 3 次调用轨迹（naive）的确定性回退，输出中标注 `[fallback]`，退出码仍为 0。
 - 无第三方依赖，只用 Node 内置模块（`node:fs` / `node:path` / `node:vm`）与全局 `fetch`。禁止 `npm install`。

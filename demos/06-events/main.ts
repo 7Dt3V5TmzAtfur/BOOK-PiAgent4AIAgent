@@ -2,11 +2,21 @@
 // 对齐 ai-agent-book/book/chapter6.md：§接入层 L154-174（统一事件信封）、§事件处理机制 L219-249（事件循环 L221、安全点 L227、三种策略 L233-241、路由 L245-247）
 // pi 对照：pi/packages/agent/src/agent.ts:149-180,197-198,307-315；pi/packages/agent/src/agent-loop.ts:219-226,304,310-317
 // 默认全脚本化不调 API；--live 用 LLM 三分类（失败/无 key → 回退规则并标注 [rule-fallback]）
+//
+// 机制地图（输出四段与代码的对应）：[1] 场景设置 → 本段常量 + 三种处置类型 + 路由规则表 + 双队列 + 事件工厂；
+// [2] S1 时序对比 → simulate() 以 inject=steering/followUp 重放同一事件流，差异只在 queued 事件进哪条队列、何时被
+// drain 进决策上下文（轮间安全点 vs run 末 follow-up run）；[3] S2 策略对比 → forced 字段把全部事件压成同一种处置，
+// 观察中止成本/零重做/会话膨胀；[4] 去重检查 → 相同 dedupe_key 重发被挡（按键不按 id，chapter6.md:171）。
 
+// --live 专用的本地 OpenAI 兼容网关三件套：默认路径从不读取（零 API 调用）；main() 检测到 --live 后 llmClassify
+// 才用它们发请求，失败或无 key 逐事件回退 ROUTE_RULES——路由降级不改变演示的机制语义。
 const BASE_URL = "http://127.0.0.1:3065/v1";
 const API_KEY = "123456789";
 const MODEL = "sn-deepseek-v4-1-flash-1017";
 
+// 处置三态 = 三种处理策略的代码化（chapter6.md:233-241）：cancel 取消式（发停止信号、保存进度）、queued 队列式
+// （等安全点、零重做）、parallel 并行（独立会话即时回答）；QueueMode 的两种 drain 粒度照 pi 的 PendingMessageQueue
+// （pi/packages/agent/src/agent.ts:149-180）——教学上先固定"队列怎么放"，再看"何时放"（注入时序）。
 type Disposition = "cancel" | "queued" | "parallel";
 type QueueMode = "one-at-a-time" | "all"; // pi/packages/agent/src/agent.ts:149-180
 // ---------- 统一事件信封（chapter6.md:156-166） ----------
@@ -20,6 +30,9 @@ interface Event {
 }
 
 // ---------- 处置路由：确定性规则表（chapter6.md:245-247 的代码常量版） ----------
+// 为什么默认用关键词规则而不是模型：规则零成本零时延，是书中「轻量级分类模型」建议的确定性下界
+// （chapter6.md:249 点明逐条调模型的费用与时延代价）；--live 才换 LLM，且失败仍退回这张表——
+// 路由判错的代价只是"多排队/多开会话"，不会让事件丢失。
 const ROUTE_RULES: { keys: string[]; disp: Disposition }[] = [
   { keys: ["停", "我说错"], disp: "cancel" }, // 停止/纠错指令 → 取消式（chapter6.md:237）
   { keys: ["天气", "现在几点"], disp: "parallel" }, // 独立即时问句 → 并行（chapter6.md:241）
@@ -30,6 +43,9 @@ function routeByRule(text: string): Disposition {
 }
 
 // ---------- 双队列：照 pi/packages/agent/src/agent.ts:149-180 的 PendingMessageQueue ----------
+// 为什么两条队列而不是一条：steering 要在轮间安全点整批 drain、与工具结果一起进决策（无中断地改口径）；
+// followUp 必须等 agent 本来要停时才 drain 并开新 run（主工作完全不被打断）。两种注入时序的命运差异
+// 全靠"进哪条队列"表达（pi/packages/agent/src/agent.ts:197-198 的双实例对应 demo 的 sq/fq）。
 class PendingMessageQueue {
   mode: QueueMode;
   private msgs: Event[] = [];
@@ -45,6 +61,8 @@ class PendingMessageQueue {
 }
 
 // ---------- 事件工厂与固定事件流 ----------
+// 固定时钟 T0 让 occurred_at 可复现；expires_at 一律 null——用户消息不填时效（chapter6.md:174：报价/验证码
+// 这类才有截止时间），时效过滤是 06-backlog 的机制，这里只保留字段占位。
 const T0 = Date.parse("2026-11-28T10:00:00+08:00");
 const at = (min: number): string => new Date(T0 + min * 60000 + 8 * 3600000).toISOString().slice(0, 19) + "+08:00";
 function mkEvent(id: string, text: string, tick: number, dedupeKey = `app:msg:${id}`): Event {
@@ -60,6 +78,8 @@ function mkEvent(id: string, text: string, tick: number, dedupeKey = `app:msg:${
 const ARRIVALS = [
   { tick: 2, id: "A1", text: "只看最近一个月" }, { tick: 3, id: "A2", text: "今天天气怎么样" }, { tick: 4, id: "A3", text: "报告用中文写" },
 ];
+// parallel 处置的预置答案：并行会话完全旁路主任务——不进主决策上下文、主任务轮次不变，这就是对比表里
+// parallel 列首见=「—(未进主决策)」的原因（chapter6.md:241）；代价是答案对主任务不可见，任务对齐让位给响应及时。
 const PARALLEL_ANSWERS: Record<string, string> = {
   A1: "收到『最近一个月』偏好，已记录（主任务口径不变）", A2: "晴，22°C，适合外出", A3: "中文写作偏好已记录（当前主任务报告语言不受影响）",
 };
@@ -69,6 +89,9 @@ const dW = (s: string): number => [...s].reduce((n, c) => n + ((c.codePointAt(0)
 const pad = (s: string, n: number): string => s + " ".repeat(Math.max(0, n - dW(s)));
 const AW = 62; // 时间线"动作"列宽
 
+// Cfg.forced 是 S2 的实验开关（null=按路由规则逐事件分类）；Class 是一次分类决策（tag 记 rule/llm 来源与理由）；
+// Stat 聚合一个 run 的时间线行、轮数/run 数/会话数与每个事件的「首次被看见轮次/被打断工作最终状态」——
+// 对比表的全部数据都从这里来。
 interface Cfg { key: string; title: string; inject: "steering" | "followUp"; forced: Disposition | null }
 interface Class { disp: Disposition; tag: string; reason?: string }
 interface Stat {
@@ -76,6 +99,8 @@ interface Stat {
 }
 
 // ---------- 单次 run 模拟：决策脚本按"已见消息"确定性分支 ----------
+// 决策是按 stage 0/1/2（analyze_data→summarize→report）分支的确定性脚本，不是真模型：三种处置×两种时序的
+// 全部差异因此只来自注入机制本身，不被模型措辞噪声污染；工具按 tick 推进，轮末即安全点（chapter6.md:227）。
 async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): Promise<Stat> {
   const rows: string[] = [];
   const firstSeen = new Map<string, string>();
@@ -88,6 +113,9 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
   const arrivals = ARRIVALS.map((a) => ({ ...a, ev: mkEvent(a.id, a.text, a.tick) }));
   let ai = 0, tick = 0, round = 0, runs = 1, sessions = 1, stage = 0, grace = 0;
   let roundsUsed = 0; // 真实轮数 = 「决策并启动工具」的次数
+  // aborted/reconfirmed 记 cancel 的两段命运：中止后先开 grace=2 的整理窗口（窗口内到件全部进入决策上下文），
+  // 再以 re_analyze 接替并重新确认任务（chapter6.md:237「保存已完成消息、工具状态与取消回执…重新确认任务」）；
+  // followUpRun 标记是否已进入 run2；scope/lang 是 A1/A3 写入的偏好，重新确认时才生效。
   let aborted = false, reconfirmed = true, followUpRun = false, finished = false;
   let scope = "全量", lang = "英文（默认）";
   let tool: null | { name: string; total: number; done: number; result: string; abortPending: boolean; cancelledBy: string | null } = null;
@@ -96,6 +124,8 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
   const startTool = (name: string, total: number, result: string) => {
     tool = { name, total, done: 0, result, abortPending: false, cancelledBy: null };
   };
+  // 安全点只做一件事：steering 队列整批 drain 并与工具结果同轮交给决策——S1a 的「无中断：analyze_data 完整 5/5」
+  // 就是这条路径；followUp 绝不在这里 drain（必须等 stage===3，见下）。
   function endRound(): void { // 轮结束 → 安全点（chapter6.md:227）；steering 在此 drain（chapter6.md:239）
     if (cfg.inject === "steering" && sq.size > 0) {
       const d = sq.drain();
@@ -105,6 +135,8 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
       for (const e of d) work.set(e.id, "无中断：analyze_data 完整5/5（排队至安全点才被看见）");
     }
   }
+  // 执行器协作取消的最小粒度是 tick（chapter6.md:229 ctx.Done() 类比）：abortPending 只在当前 tick 完成后才检查，
+  // 所以停止信号永远要多跑完一个 tick——S2a 的「中止于 2/5」就是这条边界造出来的（更早的中止需要抢占式取消）。
   function advanceTool(): void { // 推进一个 tick；完成或中止都结束本轮 → 安全点
     const t = tool!;
     t.done++;
@@ -122,6 +154,9 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
       endRound();
     }
   }
+  // 到件三步：dedupe_key 去重（chapter6.md:171）→ 定处置（forced 或路由/LLM）→ 按处置改任务命运。
+  // cancel 让新事件立即进决策上下文并可能打断在跑工具；queued 只入队；parallel 旁路主任务——
+  // 三种处置对"主任务要不要让路"的回答截然不同。
   async function handleArrival(e: Event): Promise<void> {
     if (seenKeys.has(e.dedupe_key)) { row(`到达 → dropped duplicate (dedupe_key=${e.dedupe_key})`, e.id); return; }
     seenKeys.add(e.dedupe_key);
@@ -147,6 +182,7 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
       work.set(e.id, "无中断（并行会话即时回答，主任务不受影响）");
     }
   }
+  // 主循环=事件循环（chapter6.md:221）：每 tick 取事件 → 有工具则推进一格 → 有整理窗口则等待 → 否则决策。
   while (!finished) {
     if (tick > 40) throw new Error("tick 超限（脚本逻辑错误）");
     tick++;
@@ -180,6 +216,8 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
       parts.push(`报告语言=${lang} → report(共2tick)`);
       startTool("report", 2, `${lang}报告${followUpRun ? "(重)" : ""}`);
     } else { // stage===3：本 run 已无工作 → agent would stop（pi agent-loop.ts:310）
+      // agent 本来要停，followUp 队列此刻才 drain 并开启 run2（pi/packages/agent/src/agent-loop.ts:310-317）——
+      // S1b 全程「已见[（无）]」的根源：queued 事件躺在 fq 里直到 run1 三轮全部结束。
       const d = fq.drain();
       if (!followUpRun && d.length > 0) { // followUp 注入时序：主 run 全部轮结束后才处理（pi agent-loop.ts:310-317）
         const ids = d.map((e) => e.id).join(",");
@@ -192,6 +230,8 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
       finished = true;
       continue;
     }
+    // 本轮决策结束后登记首见轮次：对比表的「首见」列（steering=轮2 vs followUp=轮F1）由此得出——
+    // 事件"被看见"的时点不是到达时，而是它进入决策上下文的那一轮。
     for (const e of seen) if (!firstSeen.has(e.id)) firstSeen.set(e.id, lbl());
     row(`[run${followUpRun ? 2 : 1}·${lbl()}] 决策: 已见[${seenIds}] → ${parts.join("；")}`);
     if (tool) advanceTool(); // 决策与其工具的首个 tick 同 tick（「轮」=一次决策+其工具执行完毕）
@@ -200,6 +240,8 @@ async function simulate(cfg: Cfg, classify: (text: string) => Promise<Class>): P
 }
 
 // ---------- 输出 ----------
+// printRun 打单 run 时间线+汇总；printTable 把多个 run 并排成「事件 × 首见轮次/被打断工作最终状态」——
+// 教学结论（steering=轮2 vs followUp=轮F1、cancel 中止 2/5、parallel 首见全为—）直接从这张表读出。
 function printRun(cfg: Cfg, st: Stat): void {
   console.log(`\n─── ${cfg.title} ───`);
   console.log(`${pad("tick", 4)} ${pad("动作", AW)} 事件`);
@@ -222,6 +264,8 @@ function printTable(title: string, cols: { label: string; st: Stat }[], ids: str
 }
 
 // ---------- --live：LLM 三分类（chapter6.md:245-247 建议的轻量分类） ----------
+// 解析故意宽松（正则截取首个 {...}）+ disposition 白名单校验：LLM 输出不可信，任何不合规格的响应都抛错，
+// 由调用方 catch 后回退规则表；temperature=0 + max_tokens=120 压成本与时延（chapter6.md:249 的费用权衡）。
 let llmReason = "";
 async function llmClassify(text: string): Promise<Disposition> {
   const res = await fetch(`${BASE_URL}/chat/completions`, {
@@ -254,6 +298,8 @@ async function main(): Promise<void> {
   console.log("  事件信封字段（chapter6.md:156-166）: id/source{type,sender,verified}/dedupe_key/thread/kind/correlation/content/raw_ref/reply/occurred_at/expires_at\n  事件流（所有子场景复用）: A1@t2「只看最近一个月」 A2@t3「今天天气怎么样」 A3@t4「报告用中文写」");
   console.log("  路由规则表（chapter6.md:245-247 确定性版）: " + ROUTE_RULES.map((r) => `含「${r.keys.join("/")}」→${r.disp}`).join("；") + "；其余 message→queued\n  双队列 PendingMessageQueue（pi/packages/agent/src/agent.ts:149-180），drain 模式=all（亦支持 one-at-a-time）");
   console.log("  注入时序: steering=轮间安全点 drain 并与工具结果一起交给决策（chapter6.md:239; pi agent-loop.ts:219-226,304）；followUp=主 run 全部轮结束后 drain 并启动后续 run（pi agent-loop.ts:310-317）");
+  // classify 按"消息文本"缓存：同文本只分类一次——--live 限流重跑或同文本重发时不产生重复调用，
+  // 规则模式也保证同文本同处置（分类函数本身是纯的，缓存只是省调用）。
   const cache = new Map<string, Class>();
   const classify = async (text: string): Promise<Class> => {
     const hit = cache.get(text);
@@ -285,6 +331,8 @@ async function main(): Promise<void> {
   const s2: { label: string; st: Stat }[] = [];
   for (const c of s2Cfgs) { const st = await simulate(c, classify); printRun(c, st); s2.push({ label: c.key, st }); }
   printTable("S2 对比表（同一批 3 事件 × 三种处置）", s2, ["A1", "A2", "A3"]);
+  // 去重演示独立于 simulate：重发事件的 id 可以不同（A1-resend），dedupe_key 相同即被挡——用户对话只按
+  // 客户端消息 ID 去重，"两次说退款"是两条消息（chapter6.md:171）；与传输层重投（06-ingress 的 ②⑥）语义不同。
   console.log("\n[4] 去重检查：A1 以相同 dedupe_key 重发一次（chapter6.md:171：用户对话按客户端消息 ID 去重）");
   const q = new PendingMessageQueue("all");
   const keys = new Set<string>();

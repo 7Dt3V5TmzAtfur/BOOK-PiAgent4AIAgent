@@ -34,11 +34,11 @@ node main.ts
 
 ## 观察什么
 
-- **原子性来自单条 SQL**：`UPDATE task SET winner = ? WHERE id = ? AND winner IS NULL`（worker.ts:21）在一个语句里同时完成"检查还没人登记"与"写入提交者"。场景A 与场景B 唯一的差别就是这条语句的写法——对照书 L327 把这类手法归为"锁、事务或比较并交换"，L346 一句正话（一条更新语句同时检查并写入）一句反话（拆开就可能都读到空值）。
+- **原子性来自单条 SQL**：`UPDATE task SET winner = ? WHERE id = ? AND winner IS NULL`（worker.ts:28）在一个语句里同时完成"检查还没人登记"与"写入提交者"。场景A 与场景B 唯一的差别就是这条语句的写法——对照书 L327 把这类手法归为"锁、事务或比较并交换"，L346 一句正话（一条更新语句同时检查并写入）一句反话（拆开就可能都读到空值）。
 - **幂等 ≠ 原子，且有两个方向**：场景A 里赢家对同一 UPDATE 重试也 changes=0 →"沿用已登记结果"（提交方重试，书 L329"甲又重试了一次"）；场景C 里乙凭 nonce 认出重发通知、直接返回上次处理结果（投递方重发，L348）。两个方向都要幂等，收尾才闭环。
 - **谁赢不确定，登记次数确定**：跨轮对比 winner 分布（甲/乙都会赢）与"登记成功"计数（恒为 1）。收尾机制保证的是"恰好一次状态转换"，不是"某个成员赢"——与书 L346"如果乙先到，表里记下的就是乙"一致。
-- **场景B 的确定性是安排出来的**：固定 500ms 延迟（worker.ts:33）让两读必先于两写。真实系统里竞态窗口不受控，双登记是概率事件——书用"就**可能**都读到空值"（L346）而非"一定"，原因在此。
-- **busy_timeout 是必须的工程参数**（实测）：去掉 worker.ts:14 的 PRAGMA 等价重测（内联脚本、同一库、5 轮 × 2 worker）：1 个 worker 抛 `ERR_SQLITE_ERROR(database is locked)` 后退出非 0——node:sqlite 默认不装 busy handler，写锁冲突直接变成异常（worker 里未捕获就是进程崩溃）；把写事务拉宽（BEGIN 后持锁 50ms 再 COMMIT）后，后到者 100% 抛 locked。有 PRAGMA 时 SQLite 改为等待（本 demo 设 3s）再报错。书 L327"锁、事务……保护这一步"落到工程里就是这类参数。
+- **场景B 的确定性是安排出来的**：固定 500ms 延迟（worker.ts:41）让两读必先于两写。真实系统里竞态窗口不受控，双登记是概率事件——书用"就**可能**都读到空值"（L346）而非"一定"，原因在此。
+- **busy_timeout 是必须的工程参数**（实测）：去掉 worker.ts:18 的 PRAGMA 等价重测（内联脚本、同一库、5 轮 × 2 worker）：1 个 worker 抛 `ERR_SQLITE_ERROR(database is locked)` 后退出非 0——node:sqlite 默认不装 busy handler，写锁冲突直接变成异常（worker 里未捕获就是进程崩溃）；把写事务拉宽（BEGIN 后持锁 50ms 再 COMMIT）后，后到者 100% 抛 locked。有 PRAGMA 时 SQLite 改为等待（本 demo 设 3s）再报错。书 L327"锁、事务……保护这一步"落到工程里就是这类参数。
 - **对照实验 10-4 L425-427**：n-001 的 action=terminate 即该实验"确认找到目标后，以原子操作登记结果，然后向其他运行中的成员发送 terminate，注明已采用的资料来自 agent_3"（main.ts 输出里注明资料来自甲）；notify_seen 表即"消息重试也要按事件标识去重，保证取消与汇总重复触发时仍保持一致"。
 - **场景C 的剧本事件**：重启#1 的回执丢失是 `[模拟]` 标注的剧本步骤——书 L348 的场景本身预设"即使乙已清理完毕、**只是确认消息丢了**"这个世界；第二次补发回执送达、第三次无待补发，展示 acked 状态收敛（at-least-once 投递 + 接收端去重 = 效果上的 exactly-once 处理）。
 
@@ -48,6 +48,6 @@ node main.ts
 
 **权衡**：原子登记把"谁先到"的调度问题压缩成存储层的一行判断，代价是所有提交必须串行过同一把锁（SQLite 单写者）；busy_timeout 把"立刻失败"换成"等待"，等待又是新的权衡——写事务越长其他 worker 卡得越久（拉宽窗口实验里 100% locked 的另一面：有 PRAGMA 时它们会各自等满冲突期）。通知重放是 at-least-once：Manager 端宁可重发（acked 未确认就补），接收端负责去重（notify_seen），两侧职责分开，任何一条消息丢失都不破坏收尾——但去重依赖接收方把"已处理"持久化（notify_seen 也是表），接收方自己丢状态时协议失效。
 
-**边界**：demo 只覆盖"找到一个合格结果就收尾"这一种收尾条件；书 L350 指出若要"收集全部结果"，收尾条件不同——等所有必需分支结束并分别记录成功、失败、未完成项。SQLite 是单机单文件方案；跨机器的登记要用支持并发写的存储或外部锁服务。场景C 的回执丢失是标注的剧本事件而非真实故障注入。node:sqlite 没有 `.transaction()` 助手（本会话实测 `typeof db.transaction === "undefined"`），须手动 BEGIN/COMMIT（worker.ts:41-44）。
+**边界**：demo 只覆盖"找到一个合格结果就收尾"这一种收尾条件；书 L350 指出若要"收集全部结果"，收尾条件不同——等所有必需分支结束并分别记录成功、失败、未完成项。SQLite 是单机单文件方案；跨机器的登记要用支持并发写的存储或外部锁服务。场景C 的回执丢失是标注的剧本事件而非真实故障注入。node:sqlite 没有 `.transaction()` 助手（本会话实测 `typeof db.transaction === "undefined"`），须手动 BEGIN/COMMIT（worker.ts:55-58）。
 
 **Pi 对照**：Pi 自述 "a minimal, extensible agent harness that you can make your own"（`pi/README.md:15`），"Adapt Pi to your workflows, not the other way around"（`pi/README.md:17`），并且 "ships with powerful defaults but **skips features like sub-agents and plan mode**. Ask Pi to build what you want, or install a package that does it your way"（`pi/README.md:19`）——Pi 刻意不做 sub-agents/计划模式这类编排层，只留可改装的最小内核（extensions/skills/packages）。理由与多 Agent 的成立条件一致：编排需求差异极大（本章就列了管理者、头脑风暴、专家小组、群聊并行广播等形态），最小内核让用户按自己的协调形态拼装；本 demo 的登记表/通知表正是一种"自己拼"的收尾原语，不属于任何 harness 内置能力。什么条件下才值得做多 Agent（chapter10.md L45-83）：L47 先问新增 Agent 带来什么——新证据、覆盖另一条搜索路径、不同专业判断，或并行执行缩短等待；L49 先检查**反馈的信息增量**；L66 增加角色应当改善证据的获取与使用；L82 以调校好的单 Agent 为基线，只有新增成员带来的质量提升或时间节省**足以覆盖通信、重复计算和维护成本**时才扩大协作规模（成本口径可对照 L68：协作集群 2700 万 token 对独立并行 650 万）。本 demo 只演示并行分支存在时的收尾原语（原子登记/幂等/通知重放），不回答"要不要并行"——那是 L45-83 的判断题，属于 Pi 留给用户拼装的那一层。

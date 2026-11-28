@@ -1,17 +1,28 @@
 // 05-error-recovery —— 故障分层恢复状态机：三段证据、调用指纹、退避与重入终止
 // 单文件 / 无 LLM / 无随机 / 无真实定时器：虚拟时钟 Clock{now, advance(ms)}，退避用固定序列
 // 书出处：ai-agent-book/book/chapter5.md §故障与错误恢复 L165-228
+// 机制地图：[1] 虚拟时钟 + 三段证据台账（requestSent/remoteAcked/resultSaved 分开记录）
+// → [2] Harness（路径失败计数、全局预算、调用指纹闸门）→ [3] C1 API 层 429 退避遵循 Retry-After
+// → [4] C2 工具层结构化诊断进上下文 → [5] C3 上下文层先查执行记录 → [6] C4 控制流层指纹拦截与终止升级
+// → [7] C5 控制流层重入深度限制 → [8] 摘要表与逐条自查。
 import { createHash } from "node:crypto";
 
 // ---------- 虚拟时钟：只推进逻辑时间，绝不用 setTimeout ----------
+// 退避与超时是本 demo 的主角，真实定时器既要等几十秒又不可复现——逻辑时间让每个案例
+// 墙钟毫秒级跑完、时间戳逐字节可重放；时钟只在"事件发生"处推进，时间线读起来就是事件
+// 序列本身（C1 的 t+2003ms = 3ms 响应 + 2000ms 退避）。
 class Clock {
   now = 0; // 逻辑毫秒
   advance(ms: number): void { this.now += ms; }
 }
 const clock = new Clock();
+// ts 把逻辑时间渲染成 t+{n}ms：时间戳出现在每一行时间线里，"先取证、再动作"的次序由此可见。
 const ts = (): string => `t+${clock.now}ms`;
 
 // ---------- 三段证据台账（书 L169："请求已发出""远端已确认""结果已保存"分开记录） ----------
+// 为什么三态要分开记：恢复动作由"缺哪一态"决定——三态齐 → 无事可做；缺 resultSaved 而
+// remoteAcked 已✓ → 远端已接单，先查执行记录恢复真值（C3）；requestSent✓ 而 remoteAcked✗
+// → 请求根本没到，才轮到重发。混成一条"失败了"记录，这些分岔就全丢了。
 type Field = "requestSent" | "remoteAcked" | "resultSaved";
 type Entry = Record<Field, number | null>;
 class Ledger {
@@ -24,7 +35,10 @@ class Ledger {
     }
     return e;
   }
+  // mark 把事件钉在当前逻辑时刻上；render 按三列打印（✓@t+..ms / ✗）——恢复前的台账快照
+  //（如 C3 的 resultSaved ✗）就是"上一步留下了什么证据"的直观答案。
   mark(id: string, f: Field): void { this.op(id)[f] = clock.now; }
+  // render 的三列与书 L169 的三个问题一一对应："请求已发出吗？""远端确认了吗？""结果存下来了吗？"
   render(id: string): string {
     const e = this.op(id);
     const f = (t: number | null): string => (t === null ? "✗" : `✓@t+${t}ms`);
@@ -33,10 +47,16 @@ class Ledger {
 }
 
 // ---------- 任务级 Harness：路径失败计数 + 全局预算 + 指纹闸门（书 L184、L226） ----------
+// 字段分两组职责：ledger/timeline 是"证据"，globalUsed/pathFails/#fpFails 是"止损状态"——
+// 恢复成功（clearFails）只清路径计数、不退预算：消耗是沉没成本，止损线不因一次成功而上移。
 const PATH_THRESHOLD = 3; // 单条恢复路径失败计数阈值（书 L226：每条恢复路径都需要上限）
 const GLOBAL_BUDGET = 5; // 任务级全局预算：约束整个任务的恢复消耗（书 L184）
 const DEPTH_LIMIT = 1; // 恢复嵌套深度上限（书 L228：重入标记与递归深度限制）
 const BACKOFF_SEQ = [1000, 2000, 4000]; // 固定指数退避序列（demo 无随机抖动）
+// 三道止损各自独立：PATH_THRESHOLD 管单条路径（同一修复反复失败就停）、GLOBAL_BUDGET 管
+// 整个任务的恢复总消耗（L184）、DEPTH_LIMIT 管恢复逻辑自身重入（L228）——3/5/1 都是演示值，
+// 书 L226 强调生产阈值应从恢复分布确定（绝大多数暂时故障在前几次尝试内恢复，在成功率
+// 趋零的拐点停手），别学 demo 拍脑袋。
 
 interface CaseResult {
   id: string; layer: string; action: string; pathFail: string; budget: string; outcome: string; used: number;
@@ -57,6 +77,8 @@ class Harness {
     return `全局预算 ${this.globalUsed}/${GLOBAL_BUDGET}（${what}）`;
   }
   /** 调用指纹 = sha256(工具名 + 键排序后的参数 JSON)[:12]（书 L184："工具名＋规范化参数"） */
+  // 规范化（键排序）是指纹的前提：同一组参数换键序必须得到同一指纹，否则去重判定会被
+  // 序列化习惯绕过；只取前 12 位 hex 是可读性折中——指纹用于比对，不用于安全。
   static fingerprint(tool: string, args: Record<string, unknown>): string {
     const canon: Record<string, unknown> = {};
     for (const k of Object.keys(args).sort()) canon[k] = args[k];
@@ -64,6 +86,8 @@ class Harness {
   }
   /** 指纹闸门：同一指纹即将第 N 次失败且 N 达阈值 → 拦截。书 L184 提醒相同调用也可能是合理轮询，
    *  还需看等待条件/外部状态/时长；demo 以失败计数为主判据，判定理由在案例内打印。 */
+  // 拦截发生在执行前：第 3 次同指纹调用不产生新的延迟也不产生新的错误结果——止损的意义
+  // 正在于不把预算烧在注定相同的失败上；prior+1 < THRESHOLD 即"前 N-1 次放行、第 N 次拦下"。
   gate(tool: string, args: Record<string, unknown>): { allowed: boolean; fp: string; prior: number } {
     const fp = Harness.fingerprint(tool, args);
     const prior = this.#fpFails.get(fp) ?? 0;
@@ -75,6 +99,10 @@ class Harness {
 }
 
 // ---------- C1 API 层：429 限流，指数退避被服务端 Retry-After 覆盖（书 L175/L192） ----------
+// 本地指数序列（1000ms）与服务端提示（2000ms）冲突时听服务器的（L192）：远端最了解自己何时
+// 恢复。pi 的分层做法可对照：provider 层 provider-retry.ts:61-77 读 Retry-After 头覆盖指数退避，
+// agent 层的会话级退避（retry.ts:191-195）才保持纯指数——单请求的 Retry-After 已在 provider 层
+// 消化；demo 把这两层捏在同一个 Harness 里演。
 function caseC1(): CaseResult {
   const h = new Harness();
   h.log("API", `场景：fakeApi POST /v1/tasks {title:"整理周报"}（故障注入：首次 429）`);
@@ -82,11 +110,15 @@ function caseC1(): CaseResult {
   h.log("API", `submit → requestSent ✓ @${ts()}`);
   clock.advance(3);
   h.ledger.mark("create_task", "remoteAcked");
+  // 故障注入点：429 携带 Retry-After: 2s——服务端应答了但拒绝（remoteAcked✓、resultSaved✗），
+  // "限流不是失败，是调度指令"：按提示等待即可。
   const hintMs = 2000; // 服务端 Retry-After: 2s
   h.log("API", `429 rate_limited（Retry-After: ${hintMs / 1000}s）→ 远端已应答但拒绝，resultSaved ✗`);
   h.recordFail("api-429");
   const planned = BACKOFF_SEQ[0]; // 指数退避第 1 档 1000ms
   const actual = Math.max(planned, hintMs); // 遵循服务端等待提示覆盖（书 L192）
+  // Math.max(planned, hintMs) 就是"遵循服务端提示"的实现形状：本地序列只是缺省节奏，
+  // 服务端给出有效提示时以提示为准。
   h.log("API", `恢复：指数退避 ${planned}ms(attempt=1) → 读到服务端提示 → 覆盖为 backoff(${actual}ms, server Retry-After)`);
   h.log("API", h.spend(1, "退避重试"));
   clock.advance(actual);
@@ -103,12 +135,17 @@ function caseC1(): CaseResult {
 }
 
 // ---------- C2 工具层：参数错误 → 结构化诊断进上下文 → 按诊断修正（书 L176/L198） ----------
+// 错误不是一段字符串而是结构（error/missing/allowed）：模型拿到"缺什么、允许什么"就能一次
+// 修正，不用逐轮试错。诊断补全有边界：city="上海"取自任务事实、含义确定，才由程序补全并
+// 记录——若 allowed 里两个取值都说得通，应交模型重新生成，避免修复过程悄悄改变操作目标（L198）。
 function caseC2(): CaseResult {
   const h = new Harness();
   h.log("工具", "场景：search_flights({}) —— 漏传必填参数（故障注入：结构化诊断）");
   h.ledger.mark("sf#1", "requestSent");
   clock.advance(5);
   h.ledger.mark("sf#1", "remoteAcked");
+  // 结构化诊断三件套：错在哪（error）、缺什么（missing）、允许什么（allowed）——比纯文本
+  // 错误多出"下一步怎么改"的引导字段（pi 侧的 bashOutputSchema 是其折中形态，见 README Pi 对照）。
   const diag = { error: "invalid_params", tool: "search_flights", missing: ["city"], allowed: ["北京", "上海"] };
   h.log("工具", `执行 → 结构化诊断 ${JSON.stringify(diag)}（书 L198：返回出错字段及允许的取值）`);
   h.recordFail(Harness.fingerprint("search_flights", {}));
@@ -133,6 +170,9 @@ function caseC2(): CaseResult {
 }
 
 // ---------- C3 上下文层：断线在提交后 → 先查执行记录，恢复真实结果不重提交（书 L177/L188） ----------
+// 断线恰好发生在提交之后，是恢复问题里最凶险的一种：凭本地信息分不清"没提交"还是"提交了
+// 没收到回执"。台账给出 remoteAcked✓（远端已接单 job-9），恢复第一问"上一步留下了什么证据"
+// （L169）指向查询而非重提交（L188）——重复提交会让下游把"正在恢复"误读成"又来一单"（L196）。
 function caseC3(): CaseResult {
   const h = new Harness();
   h.log("上下文", `场景：submit_remote("整理索引") —— 断线发生在提交之后（故障注入：ConnectionReset）`);
@@ -149,10 +189,14 @@ function caseC3(): CaseResult {
   h.log("上下文", "恢复动作：先查执行记录 GET /status/job-9 —— 不盲目重新提交（书 L188）");
   h.log("上下文", h.spend(1, "状态查询"));
   clock.advance(18);
+  // 查询命中 completed：恢复"已保存的真实结果"而不是把任务再跑一遍——台账第三态
+  // resultSaved 由此补齐，全程只有一次真实提交。
   const status = { state: "completed", result: "索引整理完成：412 条" };
   h.ledger.mark("job-9", "resultSaved");
   h.clearFails();
   h.log("上下文", `/status/job-9 → ${JSON.stringify(status)} → 恢复已保存的真实结果，resultSaved ✓`);
+  // 断言两个事实：查询动作真的发生了（时间线里有 GET /status/job-9），且 submit 只有一次——
+  // "先查再动"与"不重复提交"都是可机检的，不靠叙述。
   const noResubmit = h.submits === 1 && h.timeline.some((l) => l.includes("GET /status/job-9"));
   h.log("上下文", `✔ submit 次数=${h.submits}（无第二次提交——下游据此区分"正在恢复"与"已失败"，书 L196）`);
   h.log("台账", `op=job-9: ${h.ledger.render("job-9")}`);
@@ -165,6 +209,9 @@ function caseC3(): CaseResult {
 }
 
 // ---------- C4 控制流层：无进展循环 → 调用指纹拦截 → 路径终止升级（书 L178/L184/L226） ----------
+// 同一调用连续超时是"无进展循环"的标本：无等待条件、外部状态未变、错误相同——三者齐备才
+// 敢判"循环"而非"合理轮询"（L184，只看计数会把合法轮询误杀）；达阈值终止该路径并把
+// "接下来怎么办"升级给用户（L194/L226），人的介入本身就是一种恢复资源。
 function caseC4(): CaseResult {
   const h = new Harness();
   const tool = "fetch_exchange_rate";
@@ -172,6 +219,8 @@ function caseC4(): CaseResult {
   const fp = Harness.fingerprint(tool, args);
   h.log("控制流", `场景：${tool}(${JSON.stringify(args)}) 连续超时（故障注入：每次同一错误）`);
   let blockedCall = 0;
+  // step 把"第 n 次调用"封装成可重放的最小剧本：闸门放行才真执行（有延迟、有新错误），
+  // 拦截则只记日志与预算——两种路径的时间线形状不同，可对照观察。
   const step = (n: number): void => {
     const g = h.gate(tool, args);
     if (!g.allowed) {
@@ -189,6 +238,8 @@ function caseC4(): CaseResult {
   step(3);
   h.log("控制流", `路径失败计数 ${h.pathFails}/${PATH_THRESHOLD} 达阈值 → 终止该恢复路径（书 L226）`);
   h.log("控制流", "判定依据：无等待条件、外部状态未变、错误相同 → 无进展循环而非合理轮询（书 L184）");
+  // 升级前的判定理由打印在时间线里：为什么是"无进展循环"而不是"合理轮询"，学习者可以
+  // 逐条对照书 L184 的三要素检查这个判定本身。
   h.log("控制流", `升级给用户：${tool} 连续 ${h.pathFails} 次超时，全局预算 ${h.globalUsed}/${GLOBAL_BUDGET}，请人工决定下一步（书 L194/L226）`);
   h.flush();
   return {
@@ -199,8 +250,13 @@ function caseC4(): CaseResult {
 }
 
 // ---------- C5 控制流层：恢复逻辑重入 → inRecovery+深度上限打断（书 L178/L228） ----------
+// 恢复逻辑自身失败会再次触发恢复——不设限就是无限递归。inRecovery 标记 + 深度上限在
+// "试图进入深度 1"时打断链条；同时把恢复拆成两类：无需模型的确定性清理立即执行，需模型
+// 调用的辅助工作转 deferred 并配独立预算（L228"分开调度"）——清理不因辅助失败而瘫痪。
 function caseC5(): CaseResult {
   const h = new Harness();
+  // 辅助预算与全局预算分开：压缩摘要的模型调用是"可以晚点做"的辅助工作，给它独立配额，
+  // 不与救命用的全局预算争抢（L228"分开调度"的另一面）。
   const AUX_BUDGET = 2;
   let inRecovery = false;
   let blockedDepth = -1;
@@ -221,6 +277,8 @@ function caseC5(): CaseResult {
   auxDeferred = true;
   h.log("控制流", `辅助工作「生成压缩摘要」需模型调用 → 标记 deferred，分配独立预算 auxBudget=0/${AUX_BUDGET}（不占全局预算）`);
   inRecovery = false;
+  // 退出恢复态必须显式：忘记复位 inRecovery 会让后续所有恢复被误判为重入——状态机的
+  // 每个标记都要有进入与退出两个动作。
   h.log("控制流", "钩子退出 → inRecovery=false；压缩以降级策略（确定性清理）完成，任务继续");
   h.flush();
   return {
@@ -232,6 +290,8 @@ function caseC5(): CaseResult {
 }
 
 // ---------- 摘要表 ----------
+// dw 按东亚宽度给中文计 2 列：摘要表里全是中文，按字符数对不齐，必须按显示宽度算列宽；
+// printTable 的每列宽取"表头与各行该列最大值 + 2"。
 function dw(s: string): number {
   let n = 0;
   for (const ch of s) n += (ch.codePointAt(0) ?? 0) > 0xff ? 2 : 1;
@@ -260,6 +320,10 @@ function main(): void {
     ["C4 控制流层 —— 无进展循环：调用指纹拦截与终止升级（书 L178/L184/L226）", caseC4],
     ["C5 控制流层 —— 恢复逻辑重入：深度限制打断链条（书 L178/L228）", caseC5],
   ];
+  // 每个案例 = 一个独立任务：时钟与全局预算各自归零——这是"任务边界"的一种画法；若五案例
+  // 共享同一 5 单位预算，C3 结束时就已 3/5，C4 会被更早掐断（README「观察什么」的两种口径）：
+  // 边界画在哪是产品决定，机制不变。
+  // 案例顺序与书 L173-179 的故障层次表同序（API→工具→上下文→控制流×2），对照着书读时间线最顺。
   const rows: CaseResult[] = [];
   cases.forEach(([title, fn], i) => {
     clock.now = 0; // 每个案例=一个独立任务：时钟与全局预算各自归零
@@ -270,6 +334,8 @@ function main(): void {
   console.log(`\n  预算口径：每个案例=独立任务，各配全局预算 ${GLOBAL_BUDGET}（书 L184"以全局预算约束整个任务"以任务为单位）；`);
   const total = rows.reduce((n, r) => n + r.used, 0);
   console.log(`  五路径消耗 ${rows.map((r) => r.used).join("/")}（合计 ${total}）—— 若五案例共享同一 5 单位预算，合计已超限：全局预算的用处正是在超限前叫停。`);
+  // 自查清单与规格 observable 一一对应："跑完了"不算数，逐条 PASS 才算数；退出码绑定自查
+  // 结果（任一 FAIL 即 1），演示的可信度由同一套机器判定兜底。
   console.log("\n[7] 自查（规格 observable 逐条）");
   let pass = 0;
   let all = 0;

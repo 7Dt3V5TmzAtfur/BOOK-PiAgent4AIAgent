@@ -1,1 +1,90 @@
-[]
+[
+  {
+    "id": "m1",
+    "format": "simple_note",
+    "payload": {
+      "key": "居住城市",
+      "text": "居住在上海"
+    },
+    "history": [
+      {
+        "round": 2,
+        "op": "UPDATE",
+        "payload": {
+          "key": "居住城市",
+          "text": "居住在北京"
+        }
+      }
+    ],
+    "deleted": false,
+    "updatedAt": "2026-11-28T16:55:45.921Z"
+  },
+  {
+    "id": "m2",
+    "format": "simple_note",
+    "payload": {
+      "key": "订机票座位偏好",
+      "text": "订机票时偏好靠窗座位"
+    },
+    "history": [],
+    "deleted": false,
+    "updatedAt": "2026-11-28T16:55:43.502Z"
+  },
+  {
+    "id": "m3",
+    "format": "simple_note",
+    "payload": {
+      "key": "家庭出行决策偏好",
+      "text": "家庭出行前需先询问我"
+    },
+    "history": [],
+    "deleted": false,
+    "updatedAt": "2026-11-28T16:55:53.604Z"
+  },
+  {
+    "id": "m4",
+    "format": "advanced_json_card",
+    "payload": {
+      "category": "家庭成员健康",
+      "key": "父亲海鲜过敏",
+      "value": "父亲对海鲜过敏，订餐时需注意避免海鲜及含海鲜成分食物",
+      "backstory": "用户澄清父亲是海鲜过敏，此前误记为花生过敏。",
+      "person": "父亲",
+      "relationship": "父亲",
+      "timestamp": "2026-05-09"
+    },
+    "history": [
+      {
+        "round": 5,
+        "op": "UPDATE",
+        "payload": {
+          "category": "家庭成员健康",
+          "key": "父亲花生过敏",
+          "value": "父亲对花生过敏，订餐时需注意避免花生及含花生成分食物",
+          "backstory": "用户提醒其父亲对花生过敏，订餐时要特别注意。",
+          "person": "父亲",
+          "relationship": "父亲",
+          "timestamp": "2026-05-09"
+        }
+      }
+    ],
+    "deleted": false,
+    "updatedAt": "2026-11-28T16:56:21.134Z"
+  },
+  {
+    "id": "m5",
+    "format": "advanced_json_card",
+    "payload": {
+      "category": "个人健康",
+      "key": "本人花生过敏",
+      "value": "用户本人对花生过敏，订餐时需避免花生及含花生成分食物",
+      "backstory": "用户澄清上次提到的花生过敏其实是自己新查出来的，不是父亲。",
+      "person": "本人",
+      "relationship": "本人",
+      "timestamp": "2026-05-09"
+    },
+    "history": [],
+    "deleted": false,
+    "updatedAt": "2026-11-28T16:56:21.134Z"
+  }
+]

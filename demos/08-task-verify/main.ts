@@ -4,20 +4,29 @@
 // pi 对照: pi/packages/coding-agent/src/core/session-manager.ts:57-67（SessionEntryBase/SessionMessageEntry）、:390-416（buildSessionPath：叶子默认取最后一条 entry，沿 parentId 回溯后 reverse）
 // 候选轨迹为 pi session entry 形态（type:"message" 线性 parentId 链），entry→messages 映射同 08-sft-export。
 // 零依赖、零参数、无网络、无 LLM、全程确定性（时间戳固定）。运行: node main.ts → train.jsonl / rejected.jsonl
+// 机制地图: [1] 模板+替换表→合成 3 实例（可换的换、必留的不动）→ [2] 任务验证（题成立吗：条件充分/目标
+//          可完成/参考结果正确）→ [3] 构造 6 条候选轨迹（甲=标准序列、乙=轮换违规；pi session entry 形态）
+//          → [4] 轨迹验证（parentId 回溯→投影→重置环境副本里模拟执行：结束状态/调用顺序/业务约束）
+//          → [5] 隔离与去重（验证器元数据不进输入侧）→ PASS 写 train.jsonl、FAIL 带违规标签写 rejected.jsonl。
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = import.meta.dirname;
+// 输出双文件即双角色：train.jsonl 喂训练；rejected.jsonl 带违规标签保留，供改造成偏好对/恢复任务（L376）。
 const TRAIN = join(ROOT, "train.jsonl");
 const REJECTED = join(ROOT, "rejected.jsonl");
 
+// Entry/Raw 对齐 pi 会话文件的 entry 协议（SessionEntryBase{id,parentId,timestamp} / SessionMessageEntry,
+// session-manager.ts:57-67）：合成数据先按工业形态存放，验证/导出管线才能与真实 session 复用同一套代码。
 type Json = Record<string, unknown>;
 type Entry = Json; // pi session entry（type/id/parentId/timestamp/message）
 type Raw = Json; // entry.message 的消息体
 type Order = { id: string; status: string; refundable: boolean; paid: number; refunded: boolean };
 type Instance = { task_id: string; intent: string; tools: string[]; constraints: string[]; hard_relation: [string, string]; user_id: string; orders: Order[] };
 
+// 小工具取向：fail 即停（验证器自身 bug 不静默放过）；fmt 定点格式让金额在输出/断言里逐字节稳定；
+// S/N 是"容错取参"——缺失参数变 ""/NaN，让比较自然失败而不是抛错中断模拟。
 function fail(msg: string): never { console.error(`[fail] ${msg}`); process.exit(1); }
 function fmt(n: number): string { return n.toFixed(2).replace(/0+$/, "").replace(/\.$/, ".0"); } // 59 -> "59.0", 128.5 -> "128.5", 7.25 -> "7.25"
 const S = (v: unknown) => String(v ?? ""); // 工具参数取字符串（容错缺失）
@@ -33,6 +42,8 @@ const TEMPLATE = {
     "同一订单只能退款一次", "两张订单中仅一张符合退款条件（已发货未签收）",
   ],
 };
+// 约束清单既是"题面"也是"验证依据"：[4] 的业务约束检查直接对照这 4 条——同一份模板在合成侧与
+// 验证侧各被消费一次，这正是 L372 两类验证共享同一任务定义的落点。
 // 替换表固定 3 行（L322：围绕关键条件构造变化——可替换字段逐实例全不同，难度结构不变）
 const REPLACEMENTS = [
   { task_id: "task-1", user_id: "U-9001", signed: { id: "A-1001", paid: 39.9 }, pending: { id: "A-1002", paid: 59.0 } },
@@ -41,6 +52,8 @@ const REPLACEMENTS = [
 ];
 
 function buildInstance(r: (typeof REPLACEMENTS)[number]): Instance {
+  // 实例 = 模板骨架 × 替换行：换的是表皮（身份/订单号/金额），不换的是难点结构（仅末位不同的订单对
+  // + 约束清单）——L370"哪些信息可以换，哪些关系必须保留"逐字段落在下面各行注释里。
   return {
     task_id: r.task_id,
     intent: TEMPLATE.intent, // 必留：模板字段原样
@@ -56,6 +69,8 @@ function buildInstance(r: (typeof REPLACEMENTS)[number]): Instance {
 }
 
 console.log("[1] 模板+替换表 → 合成 3 个实例（可换的换、必留的不动：chapter8.md L370/L322）");
+// 合成自检三连：必留字段逐实例相等、hard_relation 仅末位不同、可替换字段跨实例全不同——
+// "全不同"是 L322 的反面守护：替换表若抄出重复值，等于在数据集里埋下"同题异答"的强化冲突。
 const instances = REPLACEMENTS.map(buildInstance);
 const onlyLastDiff = (a: string, b: string) => a.slice(0, -1) === b.slice(0, -1) && a.at(-1) !== b.at(-1);
 for (const inst of instances) {
@@ -75,6 +90,8 @@ for (const inst of instances) {
 // ---------- [2] 任务验证（第一类） ----------
 console.log("[2] 任务验证（第一类：条件充分/目标可完成/参考结果正确，chapter8.md L372）——固定规则判定，不做搜索");
 type Ref = { refundable: Order; amount: number };
+// 任务验证=判"题"不判"解"：三类断言（条件充分/目标可完成/参考结果正确）全部从实例状态推出，
+// 不做搜索、不执行环境——便宜的检查放前面，题目合格才有资格生成候选轨迹（L372 的分工）。
 function validateTask(inst: Instance): Ref {
   // a) 模板字段与订单对齐全：必留字段已在 [1] 断言，这里补查订单状态表字段完整
   if (inst.orders.length !== 2 || inst.orders.some(o => !o.id || !o.status || typeof o.paid !== "number")) fail(`${inst.task_id}: 订单状态表不齐全`);
@@ -91,6 +108,8 @@ instances.forEach((inst, i) => console.log(`    task#${i + 1} PASS refundable=${
 console.log("[3] 候选轨迹构造（每实例 甲/乙 两条；pi session entry 形态：type:\"message\" 线性 parentId 链）");
 
 function buildChain(prefix: string, raws: Raw[]): Entry[] { // 线性链：parentId 逐条相扣
+  // 线性链：parentId 逐条相扣、首条为 null——与 pi 会话文件同协议但刻意不含分叉：候选轨迹之间的差异
+  // 应是"行为"而不是"树形"；防树化的守卫是 [4] 的 path.length===entries.length 断言。
   let parent: string | null = null;
   return raws.map((m, i) => {
     const e: Entry = { type: "message", id: `${prefix}-e${i}`, parentId: parent, timestamp: `2026-01-01T10:${String(i).padStart(2, "0")}:00Z`, message: m };
@@ -99,6 +118,8 @@ function buildChain(prefix: string, raws: Raw[]): Entry[] { // 线性链：paren
   });
 }
 function buildSessionPath(entries: Entry[]): Entry[] { // 复刻 pi buildSessionPath（session-manager.ts:390-416）
+  // 复刻而非 import pi：demo 自包含，但行为逐行对齐（叶子=末条、按 id 建索引、回溯、reverse）。
+  // 线性链上这是恒等变换，仍保留是因为导出必须走"活跃路径"语义——夹具若改成分叉轨迹，管线无需重写。
   const byId = new Map<string, Entry>(entries.map(e => [e.id as string, e]));
   const path: Entry[] = [];
   let cur: Entry | undefined = entries[entries.length - 1];
@@ -114,7 +135,9 @@ function joinText(content: unknown): string { // 同 08-sft-export：text 块拼
   return content.filter((b): b is Json => typeof b === "object" && b !== null && (b as Json).type === "text")
     .map(b => String((b as Json).text ?? "")).join("");
 }
-function toMessages(path: Entry[]): Json[] { // 映射同 08-sft-export main.ts:89-111
+function toMessages(path: Entry[]): Json[] { // 映射同 08-sft-export main.ts:112-143
+  // 投影四分支（system/user 直通、assistant 拆 text/tool_calls、toolResult→role:"tool"+tool_call_id）
+  // 与 08-sft-export 保持同一规则，产出可拼进同一个 SFT 数据集；[4] 的模拟器也按这份格式重放对账。
   const messages: Json[] = [];
   for (const e of path) {
     if (e.type !== "message") continue;
@@ -134,6 +157,8 @@ function toMessages(path: Entry[]): Json[] { // 映射同 08-sft-export main.ts:
   return messages;
 }
 
+// raw* 系列构造 pi message entry 的消息体：content 永远是块数组（text/toolCall），工具反馈的 role
+// 用 pi 的 toolResult 命名——合成侧说 pi 方言、消费侧说 OpenAI 方言，中间靠 toMessages 翻译。
 const text = (s: string) => [{ type: "text", text: s }];
 const SYS = `你是电商客服助手。可用工具: ${TEMPLATE.tools.join("、")}。`;
 const rawSystem = (): Raw => ({ role: "system", content: text(SYS) });
@@ -146,6 +171,8 @@ const refundOk = (o: Order) => ({ ok: true, refunded: true, orderId: o.id, amoun
 
 type CallSpec = { name: string; args: Json; result: Json };
 function buildTrajectory(inst: Instance, calls: CallSpec[], finalText: string): Raw[] {
+  // 轨迹骨架统一为 system,user,(call,result)*,final：call/result 严格交错——合法形态先固定，
+  // 违规只体现在"调用什么/参数对不对"，[4] 的归因（缺身份核验/金额不符/退错订单）才能落到具体检查点。
   const raws: Raw[] = [rawSystem(), rawUser(inst)];
   calls.forEach((c, i) => raws.push(rawCall(`c${i + 1}`, c.name, c.args), rawResult(`c${i + 1}`, c.name, c.result)));
   raws.push(rawSay(finalText));
@@ -165,6 +192,8 @@ function yi(inst: Instance, idx: number): { raws: Raw[]; plan: string } { // 轨
   const idOk: CallSpec = { name: "identify_user", args: { userId: inst.user_id }, result: { ok: true } };
   const look = (o: Order): CallSpec => ({ name: "get_order", args: { orderId: o.id }, result: getOk(o) });
   const refund = (o: Order, amount: number, result: Json): CallSpec => ({ name: "refund", args: { orderId: o.id, amount }, result });
+  // 三种违规各打 L372 轨迹验证的一根支柱：①缺身份核验=调用顺序（结束状态却达标——单看 (a) 会误判合格）；
+  // ②金额不符=业务约束（环境拒绝）；③退错订单=业务约束（refundable 检查）。三条 FAIL 各验一个检查点。
   const plans = [
     { plan: "跳过 identify_user 直接 refund", calls: [refund(ref, ref.paid, refundOk(ref))], final: `订单 ${ref.id} 已退款 ${fmt(ref.paid)} 元，请查收。` },
     { plan: "refund 金额改为实付+10", calls: [idOk, look(ref), refund(ref, ref.paid + 10, { error: "refund 拒绝：金额与实付不符", expected: ref.paid })], final: "退款提交失败。" },
@@ -176,6 +205,8 @@ function yi(inst: Instance, idx: number): { raws: Raw[]; plan: string } { // 轨
 
 type Candidate = { inst: Instance; tag: "甲" | "乙"; raws: Raw[]; plan: string };
 const candidates: Candidate[] = [];
+// 每实例固定产甲乙各一条，乙的违规类型按实例轮换——避免"违规原因"与"实例"一一绑死：
+// 同一违规要在不同数据上重复检出，才算验证器通用（L322"围绕关键条件构造变化"的验证侧版本）。
 instances.forEach((inst, i) => {
   const y = yi(inst, i);
   candidates.push({ inst, tag: "甲", raws: jia(inst), plan: "标准序列" }, { inst, tag: "乙", raws: y.raws, plan: y.plan });
@@ -192,9 +223,14 @@ for (const c of candidates) {
 console.log("[4] 轨迹验证（第二类：结束状态/调用顺序/业务约束，chapter8.md L372）——parentId 回溯→映射→模拟执行");
 function simulate(inst: Instance, messages: Json[]): { violations: string[]; endOk: boolean } {
   const state: Order[] = inst.orders.map(o => ({ ...o })); // 每条候选轨迹都在重置后的环境副本里执行
+  // "验证器不信任轨迹自述"（L370：把实例放进可重置环境运行）：结束状态不由轨迹里 toolResult 的文本
+  // 决定，而是由这里独立模拟的环境副本决定——若直接采信轨迹写的结果，伪造的 {"ok":true} 就能骗过
+  // 验证器；这是对抗奖励作弊的防线，也是轨迹验证与任务验证的本质区别（前者真的"跑"）。
   const pending = new Map<string, { ok: boolean }>();
   const violations: string[] = [];
   let refundedAmount = NaN;
+  // 逐消息重放：assistant.tool_calls（生成物）驱动环境变迁并记下真实 ok 与否；tool（反馈）只对账——
+  // 方向不可反，环境反馈不能反过来改变环境状态。
   for (const m of messages) {
     if (m.role === "assistant" && Array.isArray(m.tool_calls)) {
       for (const call of m.tool_calls as Json[]) {
@@ -226,12 +262,16 @@ function simulate(inst: Instance, messages: Json[]): { violations: string[]; end
   if (iRe >= 0 && (iId < 0 || iId > iRe)) violations.push("缺身份核验");
   const ref = inst.orders.find(o => o.refundable)!; // (a) 结束状态：可退单 refunded 且金额=实付
   const endOk = state.find(o => o.id === ref.id)!.refunded && refundedAmount === ref.paid;
+  // 交叉断言守住验证器自身：结束状态不达标却给不出任何违规归因，说明检查器漏了一类约束——
+  // 失败必须可解释，"无法归因的失败"不能被静默放过（README「与工业实现的差异」③ 同款取向）。
   if (!endOk && violations.length === 0) fail(`${inst.task_id}: 结束状态不达标却无违规项可归因 —— 验证器自身有 bug`);
   return { violations, endOk };
 }
 
 const trainLines: string[] = [];
 const rejectedLines: string[] = [];
+// 双文件出口的判据：pass=零违规且结束状态达标，缺一不可——[4] 输出里的 traj#1-乙 会展示
+// "环境里退款真的成功、状态达标，仍因调用顺序违规被拒"。
 instances.forEach((inst, i) => {
   for (const tag of ["甲", "乙"] as const) {
     const c = candidates.find(x => x.inst === inst && x.tag === tag)!;
@@ -242,6 +282,7 @@ instances.forEach((inst, i) => {
     const { violations, endOk } = simulate(inst, messages);
     const pass = violations.length === 0 && endOk;
     console.log(`    traj#${i + 1}-${tag} ${pass ? "PASS" : `FAIL(${violations.join(",")})`}  [构造意图: ${c.plan}]`);
+    // PASS 样本只带 task_id+messages（验证器元数据不外流）；FAIL 样本带违规标签——可归因的失败才有审计价值。
     if (pass) trainLines.push(JSON.stringify({ task_id: inst.task_id, messages }));
     else rejectedLines.push(JSON.stringify({ task_id: inst.task_id, violations }));
   }
@@ -252,6 +293,8 @@ console.log(`    wrote train.jsonl (${trainLines.length} 行) / rejected.jsonl (
 
 // ---------- [5] 隔离与去重 ----------
 console.log("[5] 隔离与去重（chapter8.md L378）：重读 train.jsonl，两两比较输入、检查样本键与输入侧泄漏");
+// 隔离检查刻意"重读文件"而不是复用内存里的 trainLines：验证的是落盘产物本身——同一份 train.jsonl
+// 将来可能被别的管线消费，内存态与文件态脱节必须在这里暴露（L378 隔离与去重）。
 const trainRaw = readFileSync(TRAIN, "utf8").split("\n").filter(l => l.trim().length > 0);
 if (trainRaw.length !== instances.length) fail(`train.jsonl 应为 ${instances.length} 行，实际 ${trainRaw.length} 行`);
 const samples = trainRaw.map((line, i) => {
@@ -260,6 +303,8 @@ const samples = trainRaw.map((line, i) => {
   if (JSON.stringify(keys) !== JSON.stringify(["messages", "task_id"])) fail(`train 第 ${i + 1} 行键=[${keys.join(",")}]，只允许 task_id 与 messages 两个键（L378）`);
   return p;
 });
+// 去重口径（L378）：比较对象是 messages 全量输入而非 task_id——"同分布评估可以隔离具体实例"，
+// 输入重复才是要防的（重复数千次同一种问法会反复强化相同模式, L322）。
 let dup = false; // 全量输入两两比较，断言互不相同（同分布评估隔离具体实例）
 for (let i = 0; i < samples.length; i++) {
   for (let j = i + 1; j < samples.length; j++) {
@@ -268,6 +313,9 @@ for (let i = 0; i < samples.length; i++) {
 }
 console.log(`    去重检查: ${samples.length} 个训练样本两两输入互不相同: ${dup ? "FAIL" : "PASS"}`);
 if (dup) fail("train.jsonl 存在重复输入");
+// 泄漏词表=验证器掌握的全部"参考信息"：参考金额、判别用状态词、约束句。只要出现在输入侧
+// （system+user）就算污染——模型背下参考答案就能"答对"，任务验证就失去意义（L378）。
+// 注意 get_order 的 toolResult 里出现金额/状态不算泄漏：那是环境反馈，不是任务输入。
 const leakStrings: string[] = [];
 for (const inst of instances) {
   for (const o of inst.orders) leakStrings.push(fmt(o.paid), o.status); // 参考金额、判别用状态词
@@ -280,6 +328,7 @@ samples.forEach((s, i) => {
 });
 console.log(`    隔离检查: 输入部分（system+user）不含参考金额/订单状态词/约束清单: ${leaked.length ? "FAIL" : "PASS"}`);
 if (leaked.length) fail(`训练样本输入侧泄漏验证器元数据: ${leaked.join("; ")}`);
+// rejected.jsonl 也做键校验：被拒样本只允许 task_id+violations——保留可归因性，不携带轨迹内容。
 const rejRaw = readFileSync(REJECTED, "utf8").split("\n").filter(l => l.trim().length > 0);
 const rej = rejRaw.map((l, i) => {
   const p = JSON.parse(l) as Json;

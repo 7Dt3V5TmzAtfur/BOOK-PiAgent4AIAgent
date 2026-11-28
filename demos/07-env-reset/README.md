@@ -33,7 +33,7 @@ node main.ts
 
 ## 观察什么
 
-- **runA 第 2 遍 vs runB 第 2 遍的开局断言预检**：runA 复位后 0/3 满足（故障被重新建立），runB 跳过复位后 3/3 满足（残留）。两遍跑的是同一条评分器、同一道题，唯一差别是 `reset` 布尔值——这就是 L137"清理与初始化需要配合"的可执行形式。**注意两侧证据的可见位置不同**：控制台只为 runB 第 2 遍打印开局预检（`第二遍开局断言预检（未做任何操作即已满足）→` 3/3 全 ✓，main.ts:264-265）；runA 侧的 0/3 不进控制台，要去 `env-report.json` 的 `runA.passes[1].preAssertions` 对照（实测 A1/A2/A3 全 `pass=false`），或在控制台从轨迹间接推断：runA 第 2 遍轮4 的 `checkStatusBar()` 重新返回 `airplaneMode:true`、轮5 重新执行 `toggleAirplaneMode`，说明故障已被复位重建，而非残留。
+- **runA 第 2 遍 vs runB 第 2 遍的开局断言预检**：runA 复位后 0/3 满足（故障被重新建立），runB 跳过复位后 3/3 满足（残留）。两遍跑的是同一条评分器、同一道题，唯一差别是 `reset` 布尔值——这就是 L137"清理与初始化需要配合"的可执行形式。**注意两侧证据的可见位置不同**：控制台只为 runB 第 2 遍打印开局预检（`第二遍开局断言预检（未做任何操作即已满足）→` 3/3 全 ✓，main.ts:342-343）；runA 侧的 0/3 不进控制台，要去 `env-report.json` 的 `runA.passes[1].preAssertions` 对照（实测 A1/A2/A3 全 `pass=false`），或在控制台从轨迹间接推断：runA 第 2 遍轮4 的 `checkStatusBar()` 重新返回 `airplaneMode:true`、轮5 重新执行 `toggleAirplaneMode`，说明故障已被复位重建，而非残留。
 - **泄漏泄漏的不只是"设置"，还有"证据"**：残留清单里 `speedTest={"mbps":275,"rating":"excellent"}` 也是上一遍的产物。即使新策略从不测速，A3 也照过。复位不干净会让"验收凭据"跟着泄漏，这正是假阳性比崩溃更危险的原因。
 - **得分相同 ≠ 测到了同一能力**：runB 第 2 遍得分 1.00 与 runA 完全一致，但工具调用 0 次。只看分数聚合（Pass^k 之类）发现不了泄漏，必须对照轨迹/操作次数这类过程量——对应书 L121"最终状态相同的两条轨迹，成本可能不同"的邻居问题：状态相同也可能根本没干活。
 - **runC 的诊断粒度**：失败被定位到单条断言 A3 + "轨迹中 runSpeedTest 缺席"这一具体动作缺口，而不是笼统的"任务失败"。对照 L277 的原话：程序化检查的价值就是"知道哪些条件尚未满足"；再进一步把检查结果与调用轨迹连接（L277 末句），才能定位到"哪一步没做"。
@@ -43,7 +43,7 @@ node main.ts
 
 ## 学习到了什么
 
-- **机制**：五要素落进一个文件的方式——数据集=声明式 `TaskDef` 数组（ticket/knownInfo/behaviorRules/initializationActions/envAssertions，类型与数据 `main.ts:20-54`）；环境状态=常驻 `BASELINE` 基线 + `resetToBaseline()` 深拷贝复位 + `applyInitializationActions()` 叠加故障（`main.ts:55-56`），复位次序严格对齐 L137"先恢复基础数据，再执行 initialization_actions"；工具=分两侧注册的 `Tool` 表（`main.ts:86-134`），查询与操作分离、无一键修复（L139）；Rubric=声明式断言 + `evalAssertions()` 逐条对照 envState，`rewardBasis` 只计环境断言（`main.ts:137-145`）；执行协议=`Step[]` 脚本策略 + 轮预算 12 + `stopReason` 与 `score` 分开返回（`main.ts:153-218`）。事实锚定：用户对 knownInfo 直接回答、对设备状态必须先调工具再回答（`userRespond`，`main.ts:168-190`），确认阈值 `confirmRatings()` 直接从 rubric 的测速断言推导（`main.ts:146-149`）——协议与评分不会漂移。可解性检查（L239）在 `[1]` 对两题做两件事：初始化后断言必须全 fail（开局非满分）+ 每条断言的 target 必须有工具可达（`toolForTarget`，`main.ts:223-228`）。
+- **机制**：五要素落进一个文件的方式——数据集=声明式 `TaskDef` 数组（ticket/knownInfo/behaviorRules/initializationActions/envAssertions，类型与数据 `main.ts:32-71`）；环境状态=常驻 `BASELINE` 基线 + `resetToBaseline()` 深拷贝复位 + `applyInitializationActions()` 叠加故障（`main.ts:75-76`），复位次序严格对齐 L137"先恢复基础数据，再执行 initialization_actions"；工具=分两侧注册的 `Tool` 表（`main.ts:111-171`），查询与操作分离、无一键修复（L139）；Rubric=声明式断言 + `evalAssertions()` 逐条对照 envState，`rewardBasis` 只计环境断言（`main.ts:174-187`）；执行协议=`Step[]` 脚本策略 + 轮预算 12 + `stopReason` 与 `score` 分开返回（`main.ts:200-276`）。事实锚定：用户对 knownInfo 直接回答、对设备状态必须先调工具再回答（`userRespond`，`main.ts:220-242`），确认阈值 `confirmRatings()` 直接从 rubric 的测速断言推导（`main.ts:190-193`）——协议与评分不会漂移。可解性检查（L239）在 `[1]` 对两题做两件事：初始化后断言必须全 fail（开局非满分）+ 每条断言的 target 必须有工具可达（`toolForTarget`，`main.ts:287-292`）。
 - **权衡**：复位的代价是每次跑一遍 deepClone+重建，换来的是"每轮相互独立"（Pass^k 的统计前提，书 L96）；跳过复位省一次清理，毁掉的是全部统计效度——runB 展示了泄漏如何把"测诊断与修复"退化成"测清理残不残留"。断言粒度细（3 条）→ 诊断强（runC 定位到未引导测速）；断言粒度粗（只看"网络恢复了吗"）→ 只能笼统失败。reward_basis 只取环境断言（L46），过程违规（如一次调多个工具）不改奖励但留在轨迹里——分数与过程评价是两条线（书 L70 的对照例）。
 - **边界**：demo 的 envState 是单个内存 JSON 树，复位=深拷贝基线，泄漏面只有 5 个字段；真实环境的可变状态散落在文件系统/数据库/外部服务，泄漏面大得多（Pi 为此用整个临时目录树+环境变量快照）。可解性检查只抓得住"初始即满分"这类开局病，抓不住"断言字段改名后永远不满足"这类静默失效——断言 target 是字符串路径，rubric 与 envState 结构强耦合，改结构不会报编译错。用户确认阈值从 rubric 推导是把双刃剑：协议与评分不会漂移，但改 rubric 会悄悄改变对话行为。`budget-exhausted` 分支在默认场景不触发，只是字段齐备。
 - **Pi 对照**（工业实现 vs demo）：

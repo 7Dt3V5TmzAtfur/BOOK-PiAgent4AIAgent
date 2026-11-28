@@ -21,7 +21,7 @@ cd /Users/a/Downloads/agent-book/agent-lab/demos/09-knowledge-distillation
 node main.ts
 ```
 
-无可选参数：八条内置用例（提炼集 T1/T2 + held-out H1–H6）按五步全自动顺序执行，墙钟约 0.4 秒。入口 `main.ts` 为薄壳（2 行），实现本体在 `distill.ts`（规格指定的文件名，297 行）。退出码：自查 6 项全 PASS 为 0，任一 FAIL 为 1。重跑输出逐字一致（已用 `diff` 验证两次运行）。
+无可选参数：八条内置用例（提炼集 T1/T2 + held-out H1–H6）按五步全自动顺序执行，墙钟约 0.4 秒。入口 `main.ts` 为薄壳（8 行，含机制地图注释），实现本体在 `distill.ts`（规格指定的文件名，375 行）。退出码：自查 6 项全 PASS 为 0，任一 FAIL 为 1。重跑输出逐字一致（已用 `diff` 验证两次运行）。
 
 ## 会得到什么结果
 

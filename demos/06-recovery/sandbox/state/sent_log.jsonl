@@ -1,1 +1,1 @@
-{"message_id": "smtp-0001", "idem_key": "refund:order:12345:notify:email:v1", "to": "customer@example.com", "subject": "退款进度：order:12345 已完成（邮件通知）", "sent_at": "2026-11-23T14:00:32.030000+08:00"}
+{"message_id":"smtp-0001","idem_key":"refund:order:12345:notify:email:v1","to":"customer@example.com","subject":"退款进度：order:12345 已完成（邮件通知）","sent_at":"2026-11-23T14:00:32.030000+08:00"}

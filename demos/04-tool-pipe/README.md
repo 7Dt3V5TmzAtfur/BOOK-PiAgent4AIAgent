@@ -8,10 +8,10 @@
 
 - **Node ≥ 23.6**（原生运行可擦除 TS）：`node --version` 确认；本 demo 在 **Node v26.4.0** 上验证通过。零依赖，无需 `npm install`。
 - **本地 LLM 服务**（阶段二需要）：OpenAI 兼容 `http://127.0.0.1:3065/v1`（key `123456789`，模型 `sn-deepseek-v4-1-flash-1017`），须支持 tool_calls。预检：`curl -s http://127.0.0.1:3065/v1/models`。API 不可达时阶段一（确定性）照常执行，阶段二如实标注「未运行」并照常退出 0（规格指定无数据回退，不伪造登记）。
-- 无 sandbox：演示工具 `register_attendee` 只写内存台账，不做文件操作、不起子进程。文件说明：`main.ts`（单文件全部逻辑，299 行）、`README.md`。
+- 无 sandbox：演示工具 `register_attendee` 只写内存台账，不做文件操作、不起子进程。文件说明：`main.ts`（单文件全部逻辑，374 行）、`README.md`。
 - 与规格的三处偏差（均为实现细节，机制不变）：
   1. **阶段二加了一条系统提示**（`main.ts` `runStageTwo` 内：「直接调用工具办理、报错后按提示修正重试」）。原因：首次用规格原文用户消息实测，该模型选择向用户追问工号格式而不发起 tool_call，回路无法触发；用户消息保持规格原文「给 Alice 登记参会资格，42 岁，工号 27」不变，指令放在 Harness 一侧。
-  2. **阶段一第 ① 组**在规格 `{age:"42"}` 基础上补齐必填的 name/employee_id 合法值：管道先 coerce 再校验，coerce 轨迹无条件打印（`main.ts:197-198`；`validateAndCoerce` 校验失败时也随错误一起返回 changes，`main.ts:135`），缺必填时 ① 组会先打出 age 修复轨迹、再接 required 错误块；补齐后 ① 组呈现为「校验: 通过」的纯成功案例——coerce 修复本身足以让调用过闸，与 ②③ 组的失败案例形成对照。
+  2. **阶段一第 ① 组**在规格 `{age:"42"}` 基础上补齐必填的 name/employee_id 合法值：管道先 coerce 再校验，coerce 轨迹无条件打印（`main.ts:251-252`；`validateAndCoerce` 校验失败时也随错误一起返回 changes，`main.ts:177`），缺必填时 ① 组会先打出 age 修复轨迹、再接 required 错误块；补齐后 ① 组呈现为「校验: 通过」的纯成功案例——coerce 修复本身足以让调用过闸，与 ②③ 组的失败案例形成对照。
   3. **工具 schema 加了可选的 tags/note 属性**，让 coerce 三条规则中另外两条（单值包装、可选属性 null 丢弃）也能在真实工具上观察到（第 ④⑤ 组）。
 
 ## 后做什么

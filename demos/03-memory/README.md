@@ -27,7 +27,7 @@ node main.ts
 - **演变时间线（逐轮 store diff）**：`第1轮: +m1 ADD(simple_note)  +m2 ADD(simple_note)` … `第5轮: ~m4 UPDATE(advanced_json_card)  +m5 ADD(advanced_json_card)`，附每条目生命周期（创建轮 → 更新轮 → 现存/删除轮）。
 - **居住地 UPDATE 轨迹**：`[m1|simple_note] {"key":"居住城市","text":"用户住在北京"} → {"key":"居住城市","text":"用户住在上海"}`。
 - **过敏更正观察**：本次运行输出 `父亲-海鲜 1 / 父亲-花生 0 / 本人-花生 1 / 本人-海鲜 0 / 主体未标注 0`，判定 `✓ 更正后父亲（海鲜）与用户本人（花生）仍可区分，未发生合并失败`；每条记录附"归属字段依据"（程序只看 person/key/value/text/paragraph，不看 backstory——backstory 会合法复述更正事件，参与判定会误报）。若模型真把两人记录合并，此处改打 `⚠ 书 L237 失败模式`。
-- **被覆盖旧值清单**：本次运行 2 条——覆盖前的完整 payload 整体入 history 并原样打印、不截断（main.ts:124 入档，main.ts:244 输出）：`第2轮 UPDATE m1（simple_note）旧值: {"key":"居住城市","text":"用户住在北京"}`；`第5轮 UPDATE m4（advanced_json_card）旧值: {"category":"健康信息","key":"父亲花生过敏","value":"用户父亲对花生过敏，订餐时需注意避免花生","backstory":"用户提醒以后订餐要注意其父亲的花生过敏情况","person":"父亲","relationship":"用户父亲","timestamp":""}`。合计 2 条旧值退出活跃记忆库，仅 history 留档可回查（L233）。
+- **被覆盖旧值清单**：本次运行 2 条——覆盖前的完整 payload 整体入 history 并原样打印、不截断（main.ts:159 入档，main.ts:305 输出）：`第2轮 UPDATE m1（simple_note）旧值: {"key":"居住城市","text":"用户住在北京"}`；`第5轮 UPDATE m4（advanced_json_card）旧值: {"category":"健康信息","key":"父亲花生过敏","value":"用户父亲对花生过敏，订餐时需注意避免花生","backstory":"用户提醒以后订餐要注意其父亲的花生过敏情况","person":"父亲","relationship":"用户父亲","timestamp":""}`。合计 2 条旧值退出活跃记忆库，仅 history 留档可回查（L233）。
 - **运行间波动是特性不是缺陷**：同一脚本的三次验证运行里，有一次模型把所有条目（含"父亲过敏"）都路由成了 simple_note，另两次正确走了 advanced_json_card——提示词里的路由规则（L108）不保证被遵守。
 
 ## 观察什么
