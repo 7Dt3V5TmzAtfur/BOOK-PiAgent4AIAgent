@@ -9,18 +9,16 @@
 
 ## 先做什么
 
-- Node ≥ 20.11（入口垫片 `main.ts` 用 `import.meta.dirname`，本机验证环境 Node v26.4.0）。
-- Python 3.8+（机制本体 `main.py` 仅用 stdlib：`json`/`os`/`hashlib`/`datetime`；本机验证环境 Python 3.14.6）。
+- Node ≥ 23.6（`node main.ts` 直接运行 TypeScript；机制本体 `main.ts` 用 erasable TS（无 enum/namespace），只用内置模块 `node:fs`/`node:crypto`/`node:path`，以 `import.meta.dirname` 定位自身目录；本机验证环境 Node v26.4.0）。
 - **不需要本地 LLM 服务**：本 demo 全程确定性、无 API（`needsLLM=false`），也无任何第三方依赖。
 
 ## 后做什么
 
 ```bash
 node /Users/a/Downloads/agent-book/agent-lab/demos/06-recovery/main.ts
-# 等价：python3 /Users/a/Downloads/agent-book/agent-lab/demos/06-recovery/main.py
 ```
 
-`main.ts` 是入口垫片（规格指定机制本体为单文件 Python，照 chapter6.md:281 的 `python multisource_demo.py` 形态；`node main.ts` 转发给 `python3 main.py`），无可选参数。运行约 1 秒；全部状态落在 demo 目录 `sandbox/state/` 下 6 个文件（ingress_log.jsonl / queue_state.json / dispatch_state.json / task_state.json / sent_log.jsonl / channel_state.json），每次运行先清空重建，可反复重跑。
+`main.ts` 是机制本体（单文件 TypeScript，照 chapter6.md:281 的「本地文件模拟 SQS/邮箱」demo 形态；仅 Node 内置模块、确定性、无 LLM），无可选参数。运行约半秒；全部状态落在 demo 目录 `sandbox/state/` 下 6 个文件（ingress_log.jsonl / queue_state.json / dispatch_state.json / task_state.json / sent_log.jsonl / channel_state.json），每次运行先清空重建，可反复重跑。
 
 ## 会得到什么结果
 

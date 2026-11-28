@@ -68,5 +68,5 @@ cd demos/05-coding-tools && node main.ts
   - `pi/packages/coding-agent/src/core/tools/truncate.ts:11-12` 生产默认 2000 行 / 50KB，本 demo 用教学值 40 行 / 500 字节让截断在一次运行内必然可见；`truncate.ts:82-164`（truncateHead）与 `truncate.ts:172-250`（truncateTail）两策略本 demo 都实现（read 用 head，bash 用书 L250 的中段省略）。
   - `read.ts:14-18` offset 为 1-indexed、`read.ts:298-299` 转 0-indexed 再切片，行号前缀即基于转换后的实际行号；`read.ts:323-332` 的 `[Showing lines X-Y of Z. Use offset=N to continue.]` 文案被逐字沿用（本 demo 从第 1 行起读时与规格模板 `Use offset=K+1` 完全一致）。
   - `edit.ts:18-38` 精确唯一匹配（Pi 的 schema 支持一次多段 edits[]，本 demo 收敛为单段 old_string/new_string）；错误文案逐字取自 `edit-diff.ts:296-316`。
-  - `write.ts:52` 的"覆盖写 + 自动创建父目录"语义与成功返回一致；`bash.ts:288` 描述了与本书同款的"截断 + 完整输出落盘"行为——工业实现把截断文件放在系统临时目录并随会话清理，demo 放在 `sandbox/.output/` 让学习者直接打开查看。
+  - `write.ts:52` 的"覆盖写 + 自动创建父目录"语义与成功返回一致；`bash.ts:288` 描述了与本书同款的"截断 + 完整输出落盘"行为——工业实现把截断文件放在系统临时目录（`pi/packages/coding-agent/src/utils/output-files.ts:19` 以 `tmpdir()` 拼 `<prefix>-<随机 hex>` 文件名；仓内未见随会话清理这些文件的逻辑），demo 放在 `sandbox/.output/` 让学习者直接打开查看。
   - 与工业实现的差异：Pi 还有渲染层、并发调度、abort 信号与权限体系；本 demo 串行执行 tool call，只保留"循环 + 截断 + 持久化"这条主干，便于观察每一轮的消息流。

@@ -46,6 +46,6 @@ rm -rf sandbox/       # 可选：清理上一次运行的产物后重跑（产�
 - **权衡**：按需加载省输入 token（-41%）但多一轮请求与延迟；目录本身也要占 token 且每轮重复；工具越少越准与覆盖面之间是 L188 的取舍。边界：24 个工具、单任务、单轮精确按名选择——工具库扩大后目录会膨胀到难以浏览（L241），需要关键词/语义检索（L188）与执行中多轮按需发现（L192-196 的 MCP-Zero、Tool Search Tool 思路），那是本 demo 未覆盖的部分。
 - **Pi 对照**（工业实现与 demo 的差异）：
   - `pi/packages/coding-agent/src/core/mcp-servers.ts:61` 定义 `McpExposure = "codemode" | "deferred" | "direct" | "hidden"`——模式 A 对应 `direct`（工具像普通工具一样声明给模型），模式 B 对应 `deferred`（`tool_search` 加载后才声明给模型）。
-  - `pi/packages/coding-agent/src/extensions/mcp/index.ts:9-14` 文档写明两种曝光的行为差异，且连接在后台运行、按需等待（L7-8：`direct` 之外的工具服务器延迟到被需要时才启动）——demo 无进程概念，只有内存中的定义表。
+  - `pi/packages/coding-agent/src/extensions/mcp/index.ts:9-14` 文档写明两种曝光的行为差异，且连接在后台运行、按需等待（L6-8：连接在后台即启动，首个用户提示只等待有 `direct` 工具的服务器，`direct` 之外的服务器到 codemode 脚本/`tool_search`/资源工具真正用到时才等待其就绪——是"等待"按需而非"启动"按需，启动见 index.ts:586-591 `startConnection` 注释「Connect the server in the background」）——demo 无进程概念，只有内存中的定义表。
   - `pi/packages/coding-agent/src/extensions/tool-search/tool.ts:306-320` 的 `searchAndLoad`：对未激活且可搜索（`deferred`/`codemode`，见 L292-294）的工具做 BM25 检索，命中即 `setActiveTools`，下一次模型调用时声明。demo 的 `select_tool` 是它的退化版：不做 BM25，由模型按目录名精确选择；pi 的 `tool_search` 描述刻意不列工具清单以保持自身前缀稳定（tool.ts:317-320 注释），demo 对应物是系统提示词里那份不变的目录。
   - 定义注入方式：工业实现由 provider 原语承担（OpenAI `tool_search`/`tool_search_output`、Anthropic `tool_reference`，chapter4.md L211），定义由服务端插入；demo 用追加 tool 消息 + `tools` 数组尾部追加来模拟，机制同构（L207-211：新定义随发现结果追加到历史、保留已有定义位置）。

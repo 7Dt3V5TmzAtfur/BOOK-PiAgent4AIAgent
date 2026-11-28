@@ -64,4 +64,4 @@ AGENT_LLM_API_KEY=123456789 node main.ts    # 真实运行：5 组 × ≤5 轮 =
   - `pi/packages/coding-agent/docs/how-pi-works.md:17-21`：Pi 把会话条目转成 user/assistant/tool-result 消息，请求同时携带工具定义与 skill 描述；skill 正文按需加载（渐进披露）。demo 对应物是「tools 字段的有无」这一最粗粒度的开关。
   - 差异 1：Pi 的 transformContext 作用于**完整会话树的活动分支**（how-pi-works.md:27-31，JSONL 会话 + 分叉），历史是持久化的，裁剪发生在请求组装时——本 demo 的历史只在内存、每次运行重建，所以 no_history_messages 组的效果等价于 Pi 里「永远从根分支请求」。
   - 差异 2：Pi 的 compaction（how-pi-works.md:31）用摘要条目替换旧消息、原条目留在会话树中——是「受控的历史消融」；本 demo 的 no_history_messages 是无摘要的硬删除，两者对比正好说明压缩为什么必须保留任务进度摘要。
-  - 差异 3：Pi 记录 assistant 回复的 thinkingLevel 并按配置决定推理内容处理（agent-loop.ts:419），生产实现要区分「推理信息不回传给服务」与「回传但不展示」——本 demo 只实现了前者（④ 组剥离后发送），且依赖服务是否接受该字段。
+  - 差异 3：Pi 在 assistant 回复上记录本次请求所配置的 thinkingLevel（agent-loop.ts:418-419，注释即「Record the requested level」，取 `config.reasoning ?? "off"`），生产实现要区分「推理信息不回传给服务」与「回传但不展示」——本 demo 只实现了前者（④ 组剥离后发送），且依赖服务是否接受该字段。

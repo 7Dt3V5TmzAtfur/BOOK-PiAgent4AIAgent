@@ -49,8 +49,8 @@ node main.ts
 - **权衡**：pass@k 与 pass^k 是同一份数据的两个视角——探索型使用（写代码生成几种实现、找数学反例，书 L80/L86）只需要一次成功，业务流程（退款客服）要求每次都成功（L94）；k 越大两者差距越夸张（L103 的 99.0% vs 7.8%）。样本估计无参数假定但只能取 0/1（n=2 太少），公式估计光滑但替你假定了 p̂ 稳定且各次独立（L109 明确警告跨题平方的额外假定）。程序判定确定性高、可反复运行（L281），judge 能读懂"错在哪一类"但自身输出要靠程序解析兜底（L317）。
 - **边界**：本地服务无种子，`seedless:true` 只声明了独立性来源不可控，不等于真正独立（共享缓存、相同故障都会使多次运行相关，书 L113 末句；当日实测同一 prompt 输出逐字复现，独立性退化为重复计数）；n=2 的样本估计只能区分 {0, 1/2, 1} 三种 s，指标方差极大，demo 的均值是演示而非结论；judge 的 evidence 长度由程序截到 40 字，prompt 里也要求 ≤40 字，但模型不守约时以程序截断为准；judge category 与 mechanicalReason 冲突时两者都保留在 report.json 里，不互相覆盖；T2 的"最后一个整数"对千分位 `1,081` 做了拼接归一（`main.ts:97`），是对规格"允许算式文本"的窄扩展，纯格式校验爱好者可以删掉这一行观察差异；judge 路径在当日实测中未被触发（模型全对），其解析重试与 unavailable 逻辑以 stub-fetch 单测覆盖，真实 LLM 下的表现未验证。
 - **Pi 对照**（工业实现 vs demo）：
-  - `pi/packages/evals/src/harness.ts:283`：`mkdtemp(join(tmpdir(), "pi-eval-"))` 为每次运行建隔离根目录（workspace/home/sessions 三个子目录，L284-286）——demo 无工具无副作用，最小化为纯 chat，不需要隔离沙箱；思想同为"每次运行互不污染"。
-  - `pi/packages/evals/src/harness.ts:391-412`：每次运行采集 usage/timings（inputTokens/outputTokens/toolCalls/estimatedCostUsd 存入 runDiagnostics）——demo 刻意不采 usage，把镜头留给指标本身；工业版评一次要同时回答"花多少钱"。
+  - `pi/packages/evals/src/harness.ts:283`：`mkdtemp(join(tmpdir(), "pi-eval-"))` 为每次运行建隔离根目录（workspace/home 子目录 L284-285、sessions 会话目录 L343）——demo 无工具无副作用，最小化为纯 chat，不需要隔离沙箱；思想同为"每次运行互不污染"。
+  - `pi/packages/evals/src/harness.ts:391-412`：每次运行采集 usage（inputTokens/outputTokens/toolCalls/estimatedCostUsd 存入 runDiagnostics）与总耗时 timings（totalMs，随结果返回，L468）——demo 刻意不采 usage，把镜头留给指标本身；工业版评一次要同时回答"花多少钱"。
   - `pi/packages/evals/src/harness.ts:419-446`：finally 中 dispose session、递归删除隔离根目录、恢复被隐藏的环境变量，cleanup 失败还会与运行错误聚合成 AggregateError（L448-455）——demo 只有写 report.json 一步，无 cleanup 面积。
   - `pi/packages/evals/src/report.ts:360-414`：`summarizeEvalObservations` 按 evalSet 分组配对（L365-374），组内算 control/treatment pass rate、lift 与 flags（L375-404）——其统计单位是 evalSet 内的配对，demo 的"逐题再汇总"对齐同一原则：先在各自分组内算，再聚合，不跨组平方。
   - `pi/packages/evals/evals/smoke.eval.ts:7-17`：`describeEval` + `expect(result.output.trim()).toBe("Paris")` ——Pi 评测的判定是 vitest 断言（程序判定），没有 LLM judge；与书 L281"能用程序核验的条件优先写成程序检查"一致，demo 的 3 个判定器即最小版 expect，judge 只在失败归因时出场。

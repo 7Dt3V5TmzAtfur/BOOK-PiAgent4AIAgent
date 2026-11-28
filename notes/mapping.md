@@ -54,7 +54,7 @@
 | --- | --- | --- | --- |
 | 02-kv-cache | 前缀稳定性与缓存代价测量：稳定前缀组 vs 每轮重排 tools 组 | 〔规格〕`pi/packages/agent/src/agent-loop.ts:332-384`（declareToolChanges：工具集变化写进系统消息） | 测试通过 |
 | 02-skills-loader | Skill 三层渐进披露装载器：目录常驻、正文按选中加载、引用文件按需读取 | 〔规格〕`pi/packages/coding-agent/src/core/skills.ts`、`pi/packages/coding-agent/src/core/system-prompt.ts` | 测试通过 |
-| 02-compactor | 上下文压缩器：阈值触发、cut point 不落在 toolResult、投影不改原文 | 〔规格〕`pi/packages/coding-agent/src/core/compaction/compaction.ts:267、:294`、`pi/packages/coding-agent/src/core/session-manager.ts:469`（buildSessionProjection） | 测试通过 |
+| 02-compactor | 上下文压缩器：阈值触发、cut point 不落在 toolResult、投影不改原文 | 〔规格〕`pi/packages/coding-agent/src/core/compaction/compaction.ts:267、:294`、`pi/packages/coding-agent/src/core/session-manager.ts:469`（buildContextEntries 文档串：最新 compaction entry + firstKeptEntryId 起重建投影；投影入口 buildSessionProjection 定义在 :546） | 测试通过 |
 | 02-state-bar | 状态栏两种更新策略的代价：每轮替换 vs 持久追加 | 〔规格〕`pi/packages/coding-agent/src/core/extensions/types.ts`（Pi 无一等状态栏，用扩展自定义消息近似） | 测试通过 |
 | 02-injection-boundary | 提示注入的来源边界与执行层拦截：四组配置逐层加防御 | 〔README〕`pi/packages/coding-agent/src/core/extensions/types.ts` | 测试通过 |
 
@@ -123,8 +123,8 @@
 | demo | 验证什么 | Pi 对照（piRefs） | 状态 |
 | --- | --- | --- | --- |
 | 04-tool-pipe | 工具管道验证：JSON Schema 校验+类型 coerce 修复非法参数，工具结果按 content/details/structuredContent 三通道分发 | 〔规格〕`pi/packages/agent/src/types.ts:478`（AgentTool）、`pi/packages/ai/src/utils/validation.ts`（WeakMap 缓存 coercing validator）、`pi/packages/schema/src/coerce.ts` | 测试通过 |
-| 04-mcp | MCP stdio 最小客户端与夹具服务器：三次 JSON-RPC 往复走通 initialize/tools/list/tools/call，验证工具命名规则 | 〔规格〕`pi/packages/mcp/src/client.ts`、`pi/packages/coding-agent/src/extensions/mcp/index.ts`（createMcpToolName → mcp__server__tool） | 测试通过 |
-| 04-discovery | 工具发现对比实验：全量声明 24 个工具 vs 系统提示词只放目录、按需加载单个定义，统计两种模式的 prompt_tokens 总量 | 〔规格〕`pi/packages/coding-agent/src/extensions/mcp/index.ts`（exposure: direct/codemode/deferred/hidden 四模式）、`pi/packages/coding-agent/src/extensions/tool-search/` | **失败**（3 次运行未通过，README 未审读） |
+| 04-mcp | MCP stdio 最小客户端与夹具服务器：三次 JSON-RPC 往复走通 initialize/tools/list/tools/call，验证工具命名规则 | 〔规格〕`pi/packages/mcp/src/client.ts`、`pi/packages/mcp/src/naming.ts`（createMcpToolName → mcp__server__tool）、`pi/packages/coding-agent/src/extensions/mcp/index.ts` | 测试通过 |
+| 04-discovery | 工具发现对比实验：全量声明 24 个工具 vs 系统提示词只放目录、按需加载单个定义，统计两种模式的 prompt_tokens 总量 | 〔规格〕`pi/packages/coding-agent/src/core/mcp-servers.ts:61`（McpExposure 四模式定义）、`pi/packages/coding-agent/src/extensions/mcp/index.ts`（四模式行为与默认 codemode）、`pi/packages/coding-agent/src/extensions/tool-search/` | **失败**（3 次运行未通过，README 未审读） |
 | 04-idempotency | 执行工具的幂等键、状态查询与取消语义：回执丢失不重发、同键异参被拒、键过期致重复、取消三态 | 〔README〕`pi/packages/agent/src/types.ts:501-502`、`pi/packages/durable/src/harness/tool.ts:207、:236-243` | 测试通过 |
 | 04-delegate | 协作工具的委托契约与生命周期：最小上下文触发 need_info、结构化返回约定、task_id 贯穿状态查询与 HITL 超时 | 〔README〕`pi/packages/agent/src/types.ts:478-511` | 测试通过 |
 
@@ -165,7 +165,7 @@
 | --- | --- | --- | --- |
 | 05-coding-tools | 四工具 Coding Agent：最小循环上的 read/bash/edit/write 与输出截断持久化 | 〔规格〕`pi/packages/coding-agent/src/core/tools/truncate.ts`、`pi/packages/coding-agent/src/core/tools/`（bash/edit/find/grep/ls/read/write） | 测试通过 |
 | 05-edit-routes | 编辑三路线消歧：old/new 唯一匹配、快照行号批量、首尾锚点 | 〔README〕`pi/packages/coding-agent/src/core/tools/edit-diff.ts:334-341`（README 另引 edit-diff.ts:290-404 全程与 edit.ts 定位段） | 测试通过 |
-| 05-guardrails | 三层护栏与 beforeToolCall 拦截：结构解析替代命令黑名单 | 〔README〕`pi/packages/agent/src/agent-loop.ts`、`pi/packages/agent/src/types.ts`（beforeToolCall 钩子在 `pi/packages/coding-agent/src/core/extensions/types.ts`） | 测试通过 |
+| 05-guardrails | 三层护栏与 beforeToolCall 拦截：结构解析替代命令黑名单 | 〔README〕`pi/packages/agent/src/agent-loop.ts`、`pi/packages/agent/src/types.ts`（beforeToolCall 钩子定义在 `pi/packages/agent/src/types.ts:326`；扩展层等价拦截是 `pi/packages/coding-agent/src/core/extensions/types.ts` 的 `tool_call` 事件，:1282 "Fired before a tool executes. Can block."、:1485 block/reason/terminate 结果） | 测试通过 |
 | 05-error-recovery | 故障分层恢复状态机：三段证据、调用指纹、退避与重入终止 | 〔README〕`pi/packages/ai/src/utils/provider-retry.ts:61-77、:115-140`（读 Retry-After 头覆盖指数退避）、`pi/packages/ai/src/utils/retry.ts:191-195`（会话级纯指数）、`pi/packages/ai/src/api/anthropic-messages.ts:52、openai-responses.ts:23、openai-completions.ts:54、json-request.ts:5、google-shared.ts:27、azure-openai-responses.ts:9` | 测试通过 |
 | 05-codemode | 受限代码执行器：run_code 单工具，脚本内嵌套工具调用不进 LLM 上下文 | 〔规格〕`pi/packages/codemode/README.md`、`pi/packages/codemode/src/runtime/vm.ts`（Pi 用 QuickJS+WASM，demo 用 node:vm 且 README 写明其不是安全边界） | 测试通过 |
 
@@ -200,11 +200,11 @@
 
 | demo | 验证什么 | Pi 对照（piRefs） | 状态 |
 | --- | --- | --- | --- |
-| 06-events | 同一批"处理中来件"在 steering/followUp 两种注入时序与取消/队列/并行三种处置下的不同命运 | 〔规格〕`pi/packages/agent/src/agent.ts`（steering/followUp 双队列；README 亦引 :149-180、:197-198、:307-315 与 `agent-loop.ts:219-226、:304、:310-317`）、`pi/packages/coding-agent/docs/how-pi-works.md:13`、`pi/packages/durable/src/harness/scheduler.ts` | 测试通过 |
+| 06-events | 同一批"处理中来件"在 steering/followUp 两种注入时序与取消/队列/并行三种处置下的不同命运 | 〔规格〕`pi/packages/agent/src/agent.ts`（steering/followUp 双队列；README 亦引 :149-180、:197-198、:307-315 与 `agent-loop.ts:219-226、:304、:310-317`）、`pi/packages/coding-agent/docs/how-pi-works.md:13`、`pi/packages/durable/README.md:642-643` | 测试通过 |
 | 06-ingress | 接入层统一信封：三种去重键语义、线程内顺序承诺、先写日志后确认 | 〔README〕`pi/packages/durable/README.md:5、:129-136`、`pi/packages/durable/src/harness/scheduler.ts:290-316` | 测试通过 |
-| 06-backlog | 分派前消化积压：时效过滤、状态型/消息型合并、背压与逐项批次呈现 | 〔README〕`pi/packages/agent/src/agent.ts:165-175`、`pi/packages/durable/README.md:660-662` | 测试通过 |
+| 06-backlog | 分派前消化积压：时效过滤、状态型/消息型合并、背压与逐项批次呈现 | 〔README〕`pi/packages/agent/src/agent.ts:165-175`、`pi/packages/durable/README.md:657、:660-662` | 测试通过 |
 | 06-async-compat | 同步接口兼容：任务句柄、切换点状态响应与五条规则 | 〔README〕`pi/packages/agent/src/agent.ts:379-390`、`pi/packages/durable/README.md:5、:336` | 测试通过 |
-| 06-recovery | 三种进度分离与三类崩溃故障：去重、重读、回执核实重发 | 〔README〕`pi/packages/durable/README.md:5`（先提交后展示、崩溃恢复） | 测试通过 |
+| 06-recovery | 三种进度分离与三类崩溃故障：去重、重读、回执核实重发 | 〔README〕`pi/packages/durable/README.md:5`（先提交后展示、崩溃恢复）、`:115-127`（resume/崩溃 pending）、`:265`（失败尝试重试、deferred 再轮询、restartLimit）、`:336`（工具意图先提交、replay-safe）、`pi/packages/durable/src/harness/scheduler.ts:74、:570-573`（Checkpoint、wake reconcile） | 测试通过 |
 
 **归入笔记不写码：**
 
@@ -236,7 +236,7 @@
 | demo | 验证什么 | Pi 对照（piRefs） | 状态 |
 | --- | --- | --- | --- |
 | 07-eval | mini 评估 harness：程序判定 3 任务 + LLM judge 失败分类 + Pass@2/Pass^2 双指标 | 〔规格〕`pi/packages/evals/src/harness.ts`（把 AgentSession 包成隔离环境）、`pi/packages/evals/src/report.ts` | 测试通过 |
-| 07-env-reset | 评估环境五要素与复位泄漏：迷你双控环境（确定性） | 〔README〕`pi/packages/evals/src/harness.ts:82-100、:225-236、:283、:419-446`（临时 HOME/指定模型/workspaceFiles 隔离与复位） | 测试通过 |
+| 07-env-reset | 评估环境五要素与复位泄漏：迷你双控环境（确定性） | 〔README〕`pi/packages/evals/src/harness.ts:82-100、:225-236、:283、:419-446`（HOME/PI_CODING_AGENT_DIR 覆盖与恢复、workspaceFiles 夹具、隔离根目录、finally 清理） | 测试通过 |
 | 07-rubric-judge | Rubric 四档评分 + 幻觉一票否决 + 连续奖励 | 〔README〕`pi/packages/evals/evals/smoke.eval.ts:7-17`、`pi/packages/evals/src/report.ts:93-99` | 测试通过 |
 | 07-paired-stats | 配对比较：gains/losses、McNemar 四格、SE 与置信区间、flaky 标记（确定性） | 〔README〕`pi/packages/evals/src/report.ts:250-282、:284-305、:337-358` | 测试通过 |
 | 07-attrib-prefix | 失败归因：首错定位 + 三层归因记录 + 前缀回归用例生成（确定性） | 〔README〕`pi/packages/evals/src/harness.ts:190-223`、`pi/packages/evals/src/report.ts:122-134` | 测试通过 |
@@ -262,10 +262,10 @@
 
 | demo | 验证什么 | Pi 对照（piRefs） | 状态 |
 | --- | --- | --- | --- |
-| 08-sft-export | 会话 JSONL 活跃分支重建并导出 SFT 训练样本（分叉轨迹→{messages} 样本） | 〔规格〕`pi/packages/coding-agent/src/core/session-manager.ts:43`（SessionHeader 与 entry 类型，CURRENT_SESSION_VERSION=3）、`:469`（buildSessionProjection 活跃分支重建） | 测试通过 |
+| 08-sft-export | 会话 JSONL 活跃分支重建并导出 SFT 训练样本（分叉轨迹→{messages} 样本） | 〔规格+README〕`pi/packages/coding-agent/src/core/session-manager.ts:41`（CURRENT_SESSION_VERSION=3）、`:43-50`（SessionHeader）、`:57-182`（SessionEntryBase 与各 entry 类型接口）、`:390-416`（buildSessionPath 活跃路径回溯）、`:418-433`（getSessionContextSettings）、`:439-466`（sessionEntryToContextMessages 投影）、`:468` 起（buildContextEntries：compaction-aware 活跃 entry 列表）、`:546`（buildSessionProjection 自由函数；SessionManager 方法版 :1515） | 测试通过 |
 | 08-loss-mask | SFT loss masking：只给助手生成的 token 计分，工具返回必须是上下文 | 〔README〕`pi/packages/ai/src/types.ts:609-611、:664-668`、`pi/packages/coding-agent/src/core/session-manager.ts:439-466` | 测试通过 |
-| 08-task-verify | 任务模板→合成实例→任务/轨迹双验证→隔离过滤出训练数据 | 〔README〕`pi/packages/coding-agent/src/core/session-manager.ts:57-67` | 测试通过 |
-| 08-preference-pair | 从"过早结束"决策前缀构造 rejected/chosen 偏好对，并用已完成对照防过正 | 〔README〕`pi/packages/coding-agent/src/core/session-manager.ts:57-67、:390-416` | 测试通过 |
+| 08-task-verify | 任务模板→合成实例→任务/轨迹双验证→隔离过滤出训练数据 | 〔README〕`pi/packages/coding-agent/src/core/session-manager.ts:57-67、:390-416、:439-466` | 测试通过 |
+| 08-preference-pair | 从"过早结束"决策前缀构造 rejected/chosen 偏好对，并用已完成对照防过正 | 〔README〕`pi/packages/coding-agent/src/core/session-manager.ts:57-67、:390-416、:439-466` | 测试通过 |
 
 **归入笔记不写码：**
 
@@ -342,7 +342,7 @@
 | 09-skill-evolution | 失败轨迹→SKILL.md→注入前后成功率对比（指令类更新） | 〔规格〕`pi/packages/coding-agent/src/core/skills.ts`（Pi 的进化机制=skills/prompts 指令类更新 + extensions/packages 程序类更新；Pi 无灰度/验证发布机制，README 写明差距） | 测试通过 |
 | 09-trajectory-verifier | 三层轨迹验证器（结果/过程/质量）：逐维度+证据 vs 仅总分 的定位能力对比 | 〔README〕`pi/packages/coding-agent/src/core/session-manager.ts:1092、:1226` | 测试通过 |
 | 09-knowledge-distillation | 经验沉淀为知识：五步流程 + 支持/反驳证据聚合改变规则形状（确定性） | 〔README〕`pi/packages/coding-agent/src/core/package-manager.ts:280-288` | 测试通过 |
-| 09-retry-policy | 不可重试错误后反复调用：Prompt 提醒 vs 程序重试/熔断策略（实验 9-6） | 〔README〕`pi/packages/coding-agent/src/core/package-manager.ts:160-176、:1193-1252`、`pi/packages/coding-agent/src/core/slash-commands.ts:42`、`pi/packages/coding-agent/src/modes/interactive/interactive-mode.ts:6709-6724` | 测试通过 |
+| 09-retry-policy | 不可重试错误后反复调用：Prompt 提醒 vs 程序重试/熔断策略（实验 9-6） | 〔README〕`pi/packages/ai/src/utils/retry.ts:179-195、:254-304、:315-320`、`pi/packages/coding-agent/src/core/agent-session.ts:3883-3887、:3936-3958`、`pi/packages/ai/src/utils/provider-retry.ts:61-77、:115`、`pi/packages/ai/src/utils/overflow.ts`、`pi/packages/coding-agent/src/core/package-manager.ts:160-176、:1193-1252`、`pi/packages/coding-agent/src/core/slash-commands.ts:42`、`pi/packages/coding-agent/src/modes/interactive/interactive-mode.ts:6709-6724` | 测试通过 |
 | 09-memory-versioning | 只追加 vs 版本化替换的记忆更新 + 表9-3 分层评估（实验 9-9 确定性复刻） | 〔README〕`pi/packages/coding-agent/src/core/package-manager.ts:262-268`、`pi/packages/coding-agent/src/core/skills.ts:426-455` | 测试通过 |
 
 **归入笔记不写码：**

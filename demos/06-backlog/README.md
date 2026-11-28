@@ -8,24 +8,22 @@
 
 出处：`ai-agent-book/book/chapter6.md` §接入层 §时效、合并与背压 L198-204（路由分派前处理积压 L200、时效 L202、状态型只留最新/消息型成批 L203、背压 L204）；§不支持原生异步时的兼容方案 §逐项处理批量事件 L310-323（只回应最后一条的隐患与逐项状态 L312、状态栏格式 L314-319、批次摘要与三态/下一轮保留 L321）。
 
-机制本体为**单文件 Python（仅 stdlib）`main.py`**；`main.ts` 只是 15 行入口垫片（转发执行 main.py），让实验场的标准命令 `node main.ts` 可直接运行同一机制。
+机制本体为**单文件 TypeScript `main.ts`**（纯 Node、无第三方依赖，erasable TS，`node main.ts` 直接运行）。
 
 ## 先做什么
 
-- **python3 ≥ 3.10**（机制本体；本机 **Python 3.14.6** 实测通过）。
-- **Node ≥ 23.6** 仅在用 `node main.ts` 入口时需要（直接运行 `.ts` 垫片；本机 **Node v26.4.0** 实测通过）。不用垫片可完全绕开 Node。
+- **Node ≥ 23.6**（机制本体 `node main.ts` 直接运行 `.ts`；本机 **Node v26.4.0** 实测通过）。
 - **无需本地 LLM 服务**（needsLLM=false，全程不调用模型，"呈现给模型的批次"与"逐项决策"均为确定性打印），无需网络。
-- 无需安装任何依赖：Python 只用 stdlib（`dataclasses/datetime/typing`）。
+- 无需安装任何依赖：只用 Node 内置能力（无 import、无第三方包）。
 
 ## 后做什么
 
 ```bash
 cd /Users/a/Downloads/agent-book/agent-lab/demos/06-backlog
-node main.ts          # 标准入口（垫片转发）；等价于 python3 main.py
-python3 main.py       # 直接运行机制本体
+node main.ts          # 直接运行机制本体
 ```
 
-无可选参数：场景固定为确定性默认场景（线程 `app:conv:conv_88` 在 10 tick 内到达 20 个事件）。全自动非交互，实测 **0.08s** 跑完（远小于 2 分钟）；运行时**无文件产物**（纯 stdout；接入日志/轨迹/批次均为内存对象），因此也不需要 sandbox 目录。
+无可选参数：场景固定为确定性默认场景（线程 `app:conv:conv_88` 在 10 tick 内到达 20 个事件）。全自动非交互，实测 **0.35s** 跑完（远小于 2 分钟）；运行时**无文件产物**（纯 stdout；接入日志/轨迹/批次均为内存对象），因此也不需要 sandbox 目录。
 
 ## 会得到什么结果
 
@@ -40,7 +38,7 @@ python3 main.py       # 直接运行机制本体
 - `[7] 呈现给模型的批次`：状态栏 `[未处理事件 1/9]` 至 `[9/9]`（2 条状态 + 7 条用户消息），附批次摘要行「**10 条状态合并为 2 条、7 条消息成批、3 条过期只记轨迹**」。
 - `[8] 逐项处理状态表`：完成 ×7 / 等待 ×1（ev-m4 加急审核仍在后台）/ 需澄清 ×1（ev-m6 缺发票抬头与税号）。
 - `[9] 下一轮保留项`：ev-m4（原编号 6/9，等待）与 ev-m6（原编号 8/9，需澄清）连同原编号保留；已解决 7 项不再进入下一轮。结尾 `demo 完成`。
-- 重跑输出**逐字节一致**（已用 `diff` 验证两次运行；`node main.ts` 与 `python3 main.py` 输出也逐字节一致）。
+- 重跑输出**逐字节一致**（已用 `diff` 验证两次运行）。
 
 ## 观察什么
 
@@ -60,6 +58,6 @@ python3 main.py       # 直接运行机制本体
 
 **权衡**：三步消化各自拿"信息量"换"注意力"——时效用"失去时效性" justification 丢弃（省一次模型唤醒，代价是依赖来源时钟与 expires_at 的正确标注）；合并用"中间值只留日志"把 10 条状态压成 2 条（省 token 与注意力，代价是审计时要回日志翻中间值）；成批保留消息型则反向多花 token，买的是"不漏诉求"。背压的权衡在缓冲位置：pull 调速把积压挡在来源（来源侧要有保留容量，且响应时延变大），push 无法挡、只能在接入日志消化（日志侧要有消化规则，且接入日志变大）。逐项呈现与三态记录的代价是运行时要为每项维护处理状态（L312"保留各自的处理状态"），换来的是未解决项跨轮可见。
 
-**边界**：demo 的"逐项决策"（完成/等待/需澄清）是确定性脚本硬编码的（main.py 顶部 `DECISIONS` 表），真实系统里这是提示词要求模型逐项检查 + 运行时记录的产物（L312）；状态型"只留最新"完全信任 `occurred_at`，来源时钟漂移或缺失版本号时会选错"最新"（L178 已把"来源不保证顺序时靠 occurred_at 或版本号"列为前提）；demo 的背压只在拉取侧做了间隔×2 的最小实现，没有建模来源保留上限、也没有给 push 侧做任何限流——push 型的全部保护就是 L202/L203 两条消化规则，这正是书中"积压转到接入日志，由前两条规则消化"的含义；合并只在"状态型 + 同一 correlation"内生效，跨对象、跨线程的重复（如 L211 回调与 Kafka 说同一件事）要靠接入层去重键或任务状态兜底，不属于本机制。
+**边界**：demo 的"逐项决策"（完成/等待/需澄清）是确定性脚本硬编码的（main.ts 顶部 `DECISIONS` 表），真实系统里这是提示词要求模型逐项检查 + 运行时记录的产物（L312）；状态型"只留最新"完全信任 `occurred_at`，来源时钟漂移或缺失版本号时会选错"最新"（L178 已把"来源不保证顺序时靠 occurred_at 或版本号"列为前提）；demo 的背压只在拉取侧做了间隔×2 的最小实现，没有建模来源保留上限、也没有给 push 侧做任何限流——push 型的全部保护就是 L202/L203 两条消化规则，这正是书中"积压转到接入日志，由前两条规则消化"的含义；合并只在"状态型 + 同一 correlation"内生效，跨对象、跨线程的重复（如 L211 回调与 Kafka 说同一件事）要靠接入层去重键或任务状态兜底，不属于本机制。
 
-**Pi 对照**：消息型"成批 vs 逐轮"在 pi 里是一个显式开关——`pi/packages/agent/src/agent.ts:165-175` 的 `Queue.peek()/drain()`：`mode === "all"` 时 `peek()` 返回全部排队消息的切片，否则只返回第一条，`drain()` 按 peek 的结果出队；对应本 demo"消息型 7 条成批进批次"与书 L239 队列式处理的逐安全点投放。开关的用户面在 `pi/packages/durable/README.md:660`：settings 的 `steeringMode: "all"` 与 `followUpMode: "all"` 把每个排队项一次放置，而不是每轮一个——即"成批交给模型"是 pi 里可配置的策略而非硬编码。未解决项的保留对应 `pi/packages/durable/README.md:662`："If a run fails, queued items stay in the inbox until the next input, queued write, or continue places them, oldest first"——排队项不消失、按最老优先继续放置，与本 demo 的"未解决 2 项连同原编号保留"同构，差别是 pi 的保留单位是整个 submission（失败运行的输入整体停在 inbox），demo 的保留单位是批内逐项（L312 逐项处理状态）。pi 侧**没有**的两件事正是本 demo 的另一半：其一，没有 `kind == state` 的"同组只留最新"合并——pi 的 inbox 按 FIFO 放置全部排队项，"迟到的旧状态"这类值覆盖要靠业务层；其二，没有按来源 transport（pull/push）的背压——pi 的输入都走 submit API（push 侧），它的"背压"等价物是 admission 拒绝（`ConversationBusy/ConversationIdle`，durable README:657）与排队等待，而不是拉取调速。因此 demo 与 pi 是互补的两块：demo 展示接入层到分派之间的消化（merge/filter/backpressure），pi 展示分派之后批次如何进入会话（placement/steering/inbox retention）。
+**Pi 对照**：消息型"成批 vs 逐轮"在 pi 里是一个显式开关——`pi/packages/agent/src/agent.ts:165-175` 的 `PendingMessageQueue.peek()/drain()`：`mode === "all"` 时 `peek()` 返回全部排队消息的切片，否则只返回第一条，`drain()` 按 peek 的结果出队；对应本 demo"消息型 7 条成批进批次"与书 L239 队列式处理的逐安全点投放。开关的用户面在 `pi/packages/durable/README.md:660`：settings 的 `steeringMode: "all"` 与 `followUpMode: "all"` 把每个排队项一次放置，而不是每轮一个——即"成批交给模型"是 pi 里可配置的策略而非硬编码。未解决项的保留对应 `pi/packages/durable/README.md:662`："If a run fails, queued items stay in the inbox until the next input, queued write, or continue places them, oldest first"——排队项不消失、按最老优先继续放置，与本 demo 的"未解决 2 项连同原编号保留"同构，差别是 pi 的保留单位是整个 submission（失败运行的输入整体停在 inbox），demo 的保留单位是批内逐项（L312 逐项处理状态）。pi 侧**没有**的两件事正是本 demo 的另一半：其一，没有 `kind == state` 的"同组只留最新"合并——pi 的 inbox 按 FIFO 放置全部排队项，"迟到的旧状态"这类值覆盖要靠业务层；其二，没有按来源 transport（pull/push）的背压——pi 的输入都走 submit API（push 侧），它的"背压"等价物是 admission 拒绝（`ConversationBusy/ConversationIdle`，durable README:657）与排队等待，而不是拉取调速。因此 demo 与 pi 是互补的两块：demo 展示接入层到分派之间的消化（merge/filter/backpressure），pi 展示分派之后批次如何进入会话（placement/steering/inbox retention）。

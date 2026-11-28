@@ -62,4 +62,4 @@ node main.ts --mode codemode # 只跑 codemode 模式（唯一 LLM 工具 run_co
 - `README.md:252-262`（`renderDeclarations()` 生成模型可见 TS 声明）↔ `main.ts` 的 `renderDeclarations()` 拼进 `CODEMODE_SYSTEM`。
 - `README.md:292-309`（把 sandbox 包装成 AgentTool：description 放声明、execute 跑沙箱、content = output + return JSON）↔ `main.ts` 的 `RUN_CODE_TOOL` + `runCodemode()`。
 - `src/runtime/vm.ts:254-296`（VM↔宿主 bridge 只有三类消息：`call`/`output`/`done`）↔ `executeScript()` 的三条通路：`calls` 计数（call）、`output` 数组（output）、`value`/`error`（done）。
-- 差异：Pi 有 worker 线程隔离、interrupt 轮询、`memoryLimitBytes`、超时/abort、`start()` 确定性重放（README.md:314-324）；demo 是单进程 node:vm、10s 同步超时、无确定性保证。工业实现的重心是"安全边界 + 资源上限 + 可复现"，demo 的重心是"上下文经济学可测量"。
+- 差异：Pi 有 worker 线程隔离（README.md:362-368）、interrupt 轮询（:366）、`memoryLimitBytes`（:60）、超时/abort（:58-62）、`start()` 确定性重放（:314-324）；demo 是单进程 node:vm、10s 同步超时、无确定性保证。工业实现的重心是"安全边界 + 资源上限 + 可复现"，demo 的重心是"上下文经济学可测量"。

@@ -46,7 +46,7 @@ node /Users/a/Downloads/agent-book/agent-lab/demos/05-edit-routes/main.ts
 - unique 路线：所有 old 对**同一份原文**匹配而非增量匹配（`pi/packages/coding-agent/src/core/tools/edit-diff.ts:334-341` 注释、`edit.ts:18-38` schema 描述 "matched against the original file, not incrementally"）；匹配 0 处/多处→文案逐字取自 `edit-diff.ts:296-316`；两两区间重叠→`edit-diff.ts:384-393`（"Merge them into one edit or target disjoint regions"）；全部通过后**按匹配位置倒序应用**保持偏移稳定（`edit-diff.ts:337-338`）；工具描述强制唯一且不重叠（`edit.ts:147`）。demo 在写盘前先算 diff、REJECT 不落盘，对应 `edit.ts:186-201` 的"先 diff 再写"次序。
 - lines 路线：行号全部绑定同一次调用的初始快照，重叠即整体拒绝（chapter5.md L323），应用时行号从大到小，等价于 pi 的倒序替换语义。
 - anchor 路线：每个 head 配其后最近的 tail 完成先后顺序检查，>1 组即拒绝并逐组列出起止行号（L331），函数名锚点消歧（R5→R6 的对照）。
-- 工业实现与 demo 的差异：pi 在精确匹配失败后还有模糊归一化匹配链路（`edit-diff.ts:280-288` 的 fuzzy 返回、`359-361` 的 fuzzy 空间替换），demo 只做精确子串匹配；pi 处理 BOM 与 CRLF（`edit.ts:186` splitBom + normalizeToLF，`edit.ts:197-200` 只回写改动部分的行尾），demo 夹具固定 LF；pi 有文件变更队列做并发保护（`edit.ts:158` withFileMutationQueue）、中断检查（`edit.ts:163-167`）与受限采样（`edit.ts:151`），demo 单线程顺序执行一概省去；pi 的重复文案区分单/多条编辑两种措辞（`edit-diff.ts:296-316` 两个分支），demo 按规格统一引用带 `edits[i]` 的分支。
+- 工业实现与 demo 的差异：pi 在精确匹配失败后还有模糊归一化匹配链路（`edit-diff.ts:280-288` 的 fuzzy 返回、`359-361` 的 fuzzy 空间替换），demo 只做精确子串匹配；pi 处理 BOM 与 CRLF（`edit.ts:186-187` splitBom + normalizeToLF，`edit.ts:197-200` 只回写改动部分的行尾），demo 夹具固定 LF；pi 有文件变更队列做并发保护（`edit.ts:158` withFileMutationQueue）、中断检查（`edit.ts:163-167`）与受限采样（`edit.ts:151`），demo 单线程顺序执行一概省去；pi 的重复文案区分单/多条编辑两种措辞（`edit-diff.ts:296-316` 两个分支），demo 按规格统一引用带 `edits[i]` 的分支。
 - 权衡与边界：unique 拿确定性、可复核性，付出"完整原文进参数"的 token 代价（L319）；行号/锚点压缩参数量，行号引入"行号属于哪个文件版本"的基准问题（L321-323），锚点介于两者之间但多候选时仍需模型补上下文（L331）。demo 的 anchor 配对采用"每个 head 配最近 tail"的简化策略，嵌套锚点（head1 < tail1 < head2 < tail2 时 h1→t2 这类跨组组合）不参与候选。
 
 **与规格的两处偏差说明**（如实记录，非隐瞒）：

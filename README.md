@@ -42,10 +42,10 @@
 | demos/05-codemode | 受限代码执行器：run_code 单工具，脚本内嵌套工具调用不进 LLM 上下文 | `node demos/05-codemode/main.ts` | 是（带回退） | 测试通过 |
 | **第 6 章** 交互扩展：异步事件、接入层、积压、同步兼容、崩溃恢复 | | | | |
 | demos/06-events | 同一批"处理中来件"在 steering/followUp 两种注入时序与取消/队列/并行三种处置下的不同命运 | `node demos/06-events/main.ts` | 可选（`--live`） | 测试通过 |
-| demos/06-ingress | 接入层统一信封：三种去重键语义、线程内顺序承诺、先写日志后确认 | `node demos/06-ingress/main.ts`（转发 main.py，需 python3） | 否 | 测试通过 |
-| demos/06-backlog | 分派前消化积压：时效过滤、状态型/消息型合并、背压与逐项批次呈现 | `node demos/06-backlog/main.ts`（转发 main.py，需 python3） | 否 | 测试通过 |
+| demos/06-ingress | 接入层统一信封：三种去重键语义、线程内顺序承诺、先写日志后确认 | `node demos/06-ingress/main.ts` | 否 | 测试通过 |
+| demos/06-backlog | 分派前消化积压：时效过滤、状态型/消息型合并、背压与逐项批次呈现 | `node demos/06-backlog/main.ts` | 否 | 测试通过 |
 | demos/06-async-compat | 同步接口兼容：任务句柄、切换点状态响应与五条规则 | `node demos/06-async-compat/main.ts` | 可选（`--live`） | 测试通过 |
-| demos/06-recovery | 三种进度分离与三类崩溃故障：去重、重读、回执核实重发 | `node demos/06-recovery/main.ts`（转发 main.py，需 python3） | 否 | 测试通过 |
+| demos/06-recovery | 三种进度分离与三类崩溃故障：去重、重读、回执核实重发 | `node demos/06-recovery/main.ts` | 否 | 测试通过 |
 | **第 7 章** 评估：指标、环境、LLM-as-Judge、统计与归因 | | | | |
 | demos/07-eval | mini 评估 harness：程序判定 3 任务 + LLM judge 失败分类 + Pass@2/Pass^2 双指标 | `node demos/07-eval/main.ts` | 是（无回退） | 测试通过 |
 | demos/07-env-reset | 评估环境五要素与复位泄漏：迷你双控环境（确定性） | `node demos/07-env-reset/main.ts` | 否 | 测试通过 |
@@ -72,7 +72,7 @@
 
 ## 备注
 
-- **06-ingress / 06-backlog / 06-recovery** 的机制本体是各自目录里的 `main.py`（Python 3 标准库），`main.ts` 只是转发垫片——`node demos/06-ingress/main.ts` 等命令可用，但机器上需要有 `python3`（实验环境为 3.14.6）。
+- **06-ingress / 06-backlog / 06-recovery** 原为 Python 机制本体 + TS 转发垫片，已全部重写为纯 TypeScript 机制本体（仅 Node 内置模块，`main.py` 已删除；转换时与原 Python 版做了输出对拍——06-recovery 与 06-backlog 逐字节一致，06-ingress 归一化真实时钟戳后逐字节一致），无需 python3。
 - **04-discovery** 当前为失败状态：3 次运行未通过（最后一次退出码 1），其 README 未经文档审读；修复前请勿把它当作可运行的观察材料。
 - 标注「无回退」的 demo 在 LLM 端点不可达时会如实报错退出（退出码非 0），不会伪造成功；带「回退」的 demo 会切到内置确定性轨迹并在输出中注明 `[fallback]`，照常退出 0。
 - demo 的成功率类数字（07-eval、09-skill-evolution 等）依赖模型当次表现，仅供观察趋势，不保证每次运行逐字一致。
