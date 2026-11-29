@@ -1,51 +1,79 @@
-# 04-discovery — 工具发现对比实验
+# 04-discovery —— 工具发现对比：全量声明 vs 目录 + 按需加载
 
-## 目标是什么
+## 30 秒版本
 
-验证书中"工具太多怎么办：层次化组织与主动工具发现"的按需加载机制：同一任务"把订单 #123 标记为已发货"在全量声明 24 个工具定义（模式 A）与"系统提示词只放目录、select_tool 按需加载单个定义"（模式 B）两种模式下，统计各自请求的 `usage.prompt_tokens` 总量与轮数。出处：`ai-agent-book/book/chapter4.md` L171（先提供索引按需加载，Cursor A/B 省 46.9%）、L188（先用检索缩小范围）、L207-211（新工具定义追加到历史而非改系统提示词前缀，保 KV Cache 可复用）、L239（渐进式披露三步：简介→完整定义→执行细节）。
+**定理**：目录常驻、定义按需追加：省四成输入 token，代价多一轮请求。
+
+```mermaid
+flowchart TB
+    T["任务：标记订单 #123"] --> A["模式 A：24 个完整定义全量声明"]
+    T --> B["模式 B：系统提示词只放目录"]
+    A --> C["轮 1 直接选出工具并调用"]
+    C --> D["轮 2 结束语：2 轮请求"]
+    B --> E["轮 1 select_tool 按名加载"]
+    E --> F["完整定义追加进历史（系统提示词不变）"]
+    F --> G["轮 2 真正调用 → 轮 3 结束语"]
+```
+
+**开始前你需要知道的 3 件事**
+
+- 先提供索引、用到时再加载定义：Cursor A/B 省 46.9% token（chapter4.md L171）。
+- 新工具定义追加到历史而非改请求开头，保 KV Cache 前缀可复用（chapter4.md L207-211）。
+- 渐进式披露三步：简介 → 完整定义 → 执行细节（chapter4.md L239）。
 
 ## 先做什么
 
-- Node ≥ 23.6（原生以类型剥离方式运行 TS；自查环境为 v26.4.0）。无需 `npm install`，仅用 Node 内置模块与全局 `fetch`。
-- 本地 OpenAI 兼容 LLM 服务：`BASE_URL=http://127.0.0.1:3065/v1`，模型 `sn-deepseek-v4-1-flash-1017`，需支持 `tool_calls` 且非流式响应带 `usage.prompt_tokens`。由 agent-lab 环境提供，启动方式见实验场总说明。
-- 服务不可达或响应缺 `usage.prompt_tokens` 时 demo 直接报错、退出码 1（规格约定无 LLM 回退，不猜数）。
-- 注意：本地服务有路由限流（HTTP 429 `routing_cooldown`），配额耗尽后进入约 15 分钟一个周期的惩罚冷却（实测 2026-11-28 16:17→16:32→16:47→17:02→17:17 逐周期递延：即使等过声明的恢复点，请求也可能开启下一周期）。demo 解析服务端声明的 `reset_at`、等过恢复点后自动重发同一请求（传输层重试，非结果回退），但**整个运行（含等待）被约束在约 225s 内**（运行器对进程有 240s 硬超时）：恢复点落在窗口内则等待重试；超出窗口则几秒内如实退出 1 并打印服务端恢复时间，请在该时间后重跑。请不要在 demo 之外高频探测服务，否则冷却窗口会被持续递延。
+- **Node ≥ 23.6**（自查环境 v26.4.0）；零依赖，仅 Node 内置模块与全局 `fetch`。
+- **本地 OpenAI 兼容 LLM**：`http://127.0.0.1:3065/v1`，模型须支持 tool_calls 且非流式响应带 `usage.prompt_tokens`。服务不可达或缺 usage 字段时直接报错、退出码 1（规格约定无 LLM 回退，不猜数）。
+- **限流注意**：本地服务 429 冷却约 15 分钟一周期、可逐周期递延。demo 解析服务端 `reset_at`、过恢复点自动重发同一请求，单次运行含等待约束在约 225s 内（运行器 240s 硬超时）；超出窗口则快速退出 1 并打印恢复时间，届时重跑。请勿在 demo 之外高频探测服务。
 
 ## 后做什么
 
 ```bash
-cd agent-lab/demos/04-discovery
-node main.ts          # 无参数，全自动跑完两种模式，服务正常时约 50 秒
-rm -rf sandbox/       # 可选：清理上一次运行的产物后重跑（产物由成功运行自动再生）
+cd agent-lab/demos/04-discovery && node main.ts    # 全自动两种模式，服务正常约 50 秒
+rm -rf sandbox/    # 可选：清理上次产物后重跑（成功运行自动再生）
 ```
 
-服务处于限流冷却时：恢复点在窗口内会自动等待重试（控制台出现 `[限流] HTTP 429 ... 等待 Ns 后重试` 行），单次运行最长约 225s；恢复点超出窗口则快速失败并打印 `[错误] 429 冷却至 HH:MM:SS ... 请在该时间后重跑`。
+- 触发限流时控制台出现 `[限流] HTTP 429 … 等待 Ns 后重试`；等待不计入任何 token 统计。
 
 ## 会得到什么结果
 
-以下为 2026-11-28 两次真实运行的输出要点（两次结果一致）：
+```text
+# 输出要点节选（有省略；「← [x]」为本 README 标注，非 demo 输出；2026-11-28 两次真实运行一致）
+[1] 24 个电商域假工具：完整定义 8163 字节 vs 目录 794 字节（约 10.3 倍）     ← [a]
+    mark_order_shipped 是唯一任务相关工具，其余 23 个为相近名称干扰项         ← [b]
+模式 A（全量声明）：2 轮，prompt_tokens 合计 5390                          ← [c]
+    轮 1（2661）直接调用 mark_order_shipped({"order_id":"123"}) → 模拟执行
+    轮 2（2729）结束语
+模式 B（目录+按需加载）：3 轮，prompt_tokens 合计 3178                     ← [d]
+    轮 1（754）select_tool({"name":"mark_order_shipped"}) → 定义以追加消息进历史
+    系统提示词逐字节不变=true                                             ← [e]
+    轮 2（1178）真正调用 mark_order_shipped；轮 3（1246）结束语
+[4] 节省百分比 (A-B)/A = 41.0%（B 少 2212 prompt_tokens，多 1 轮请求）       ← [f]
+    两模式任务完成均打 ✓（判定：mark_order_shipped 被调用且 order_id 含 "123"）
+[5] 产物写入 sandbox/：orders.jsonl + run-log.json（轮数/tokens/完成标志/追加定义清单）；demo 完成
+```
 
-- `[1]` 打印 24 个电商域假工具的体量对比：完整定义序列化 **8163 字节** vs 目录 **794 字节**（约 10.3 倍）。`mark_order_shipped` 是唯一任务相关工具，其余 23 个为干扰项（含 `mark_order_cancelled`、`mark_refund_shipped`、`query_shipment_status`、`create_shipment_label` 等相近名称制造选择难度）。
-- 模式 A 共 **2 轮、prompt_tokens 合计 5390**：轮 1（2661）模型从 24 个完整定义中直接选出并调用 `mark_order_shipped({"order_id":"123"})`，main.ts 打印调用参数后模拟执行（写入 `sandbox/orders.jsonl`，打印"订单 #123 → shipped"语义的结果）；轮 2（2729）模型回结束语。
-- 模式 B 共 **3 轮、prompt_tokens 合计 3178**：轮 1（754）模型输出 `select_tool({"name":"mark_order_shipped"})`；main.ts 按名加载该工具的完整 JSON Schema，以追加消息（tool 角色消息，含完整定义文本）进入历史并把定义追加到请求 `tools` 尾部，**系统提示词三轮逐字节不变**（打印 `系统提示词逐字节不变=true`）；轮 2（1178）模型真正调用 `mark_order_shipped({"order_id":"123"})`；轮 3（1246）结束语。
-- `[4]` 对照表：`节省百分比 (A-B)/A = 41.0%（B 比 A 少 2212 prompt_tokens，多 1 轮请求）`；两模式任务完成均打 ✓，判定标准为 mark_order_shipped 被实际调用且参数 `order_id` 含 "123"。
-- `[5]` 产物写入 demo 目录 `sandbox/`：`orders.jsonl`（每次发货一行 JSON 记录）与 `run-log.json`（两种模式的轮数、tokens、完成标志、追加定义清单、限流等待统计）；结尾打印 `demo 完成`。若运行中触发过限流，`[4]` 后会附一行限流等待汇总；等待期间不计入任何 token 统计。
+节省百分比与逐轮 token 逐次运行略有波动（两次核对运行数字一致，稳定在约 41% 量级）；两模式的轮数结构固定。
 
 ## 观察什么
 
-- **prompt_tokens 总量差与节省百分比**：本 demo 稳定在约 41%，对照书中 Cursor A/B 的 46.9%（chapter4.md L171）——节省幅度随工具数量与目录长度变化，24 个工具规模下两者同量级；把工具加到上百个再跑，比值会继续拉开。
-- **轮数差与延迟代价**：B 比 A 多一轮请求（select_tool 环节）。对应 L188 的权衡句：检索/选择返回的工具太少会漏掉下一步接口，太多则既占上下文又难选——本 demo 用全量目录回避了检索质量问题，代价是**目录 24 行在 B 的每一轮都重复计入 prompt_tokens**（轮 2、轮 3 各比轮 1 多付 794 字节目录对应的 token）。
-- **前缀稳定（KV Cache）**：盯 `系统提示词逐字节不变=true` 与追加消息里的完整定义——对应 L207 的权衡句：若每次发现新工具都改请求开头的工具清单，序列化前缀就变，缓存只能复用到首个变化位置；B 的做法是定义追加到历史、`tools` 数组也只往后追加不重排。进一步可看响应 `usage.prompt_tokens_details.cached_tokens`（本地服务本次运行缓存命中为 0，真实部署中稳定前缀 + 追加式历史应产生命中）。
-- **相近名称下的选择正确率**：模式 A 中模型要在 `mark_order_shipped` 与 `mark_order_cancelled/delivered/returned`、`mark_refund_shipped`、`query_shipment_status` 之间挑选，对应 L165"名称和用途相近的工具越多，模型就越容易选错"与 L229 对"选错"的界定（目标工具在候选里却选了别的才算）。
-- **行为噪声是混杂变量**：第一版运行中模式 A 曾先连调 3 个查询工具再宣布"无法完成"——最终版给两种模式写入了逐字一致的"直接执行"指令（main.ts 的 `ACT` 常量），否则探索行为会混入对比。这正是 L229 讨论的实验设计问题：两组若连指令、消息位置都不同，就说不清差异来自哪个变量。
-- **completion_tokens 也在变**：节省不只发生在输入侧（两次运行 A/B 输出 token 分别为 161/112 与 171/175），B 因上下文短、输出也略省，但该项波动大，不作主指标。
+- 看输出 [c][d][f]：B 省 41% 输入 token 但多一轮请求——对照 Cursor 的 46.9%（chapter4.md L171），幅度随工具数与目录长度变化；工具加到上百个再跑，比值会继续拉开。
+- 看输出 [e]：系统提示词三轮逐字节不变、定义追加进历史——若每次发现新工具都改请求开头清单，前缀变、缓存只复用到首个变化位置（chapter4.md L207-211）。可看 `usage.prompt_tokens_details.cached_tokens`（本地服务本次命中为 0，真实部署中稳定前缀应产生命中）。
+- 看输出 [a][b]：目录 794 字节在 B 的每一轮都重复计入——按需加载不免费；相近名称（mark_order_cancelled、mark_refund_shipped 等）制造选择难度（chapter4.md L165）。选错的界定：目标工具已在候选里却选了别的才算（L229）——本 demo 两模式均选对。
+- 看输出 [c][d]：两模式写入逐字一致的「直接执行」指令以控制行为噪声（main.ts 的 ACT 常量）——第一版模式 A 曾连调 3 个查询工具后宣布无法完成；两组若连指令都不同，就说不清差异来自哪个变量（chapter4.md L229）。
+- 看输出 [f]：completion_tokens 也随运行波动（两次运行 A/B 为 161/112 与 171/175），B 因上下文短输出略省——该项波动大，不作主指标。
 
 ## 学习到了什么
 
-- **机制**：渐进式披露三步（L239）在本 demo 的映射——①启动时只给 `name — 一句话描述` 目录（系统提示词 794 字节）；②选中后完整 JSON Schema 定义以追加消息进入历史；③执行细节以 tool 结果消息回传。模式 A 则是 L171"全量定义会占用上下文"的对照组。
-- **权衡**：按需加载省输入 token（-41%）但多一轮请求与延迟；目录本身也要占 token 且每轮重复；工具越少越准与覆盖面之间是 L188 的取舍。边界：24 个工具、单任务、单轮精确按名选择——工具库扩大后目录会膨胀到难以浏览（L241），需要关键词/语义检索（L188）与执行中多轮按需发现（L192-196 的 MCP-Zero、Tool Search Tool 思路），那是本 demo 未覆盖的部分。
-- **Pi 对照**（工业实现与 demo 的差异）：
-  - `pi/packages/coding-agent/src/core/mcp-servers.ts:61` 定义 `McpExposure = "codemode" | "deferred" | "direct" | "hidden"`——模式 A 对应 `direct`（工具像普通工具一样声明给模型），模式 B 对应 `deferred`（`tool_search` 加载后才声明给模型）。
-  - `pi/packages/coding-agent/src/extensions/mcp/index.ts:9-14` 文档写明两种曝光的行为差异，且连接在后台运行、按需等待（L6-8：连接在后台即启动，首个用户提示只等待有 `direct` 工具的服务器，`direct` 之外的服务器到 codemode 脚本/`tool_search`/资源工具真正用到时才等待其就绪——是"等待"按需而非"启动"按需，启动见 index.ts:586-591 `startConnection` 注释「Connect the server in the background」）——demo 无进程概念，只有内存中的定义表。
-  - `pi/packages/coding-agent/src/extensions/tool-search/tool.ts:306-320` 的 `searchAndLoad`：对未激活且可搜索（`deferred`/`codemode`，见 L292-294）的工具做 BM25 检索，命中即 `setActiveTools`，下一次模型调用时声明。demo 的 `select_tool` 是它的退化版：不做 BM25，由模型按目录名精确选择；pi 的 `tool_search` 描述刻意不列工具清单以保持自身前缀稳定（tool.ts:317-320 注释），demo 对应物是系统提示词里那份不变的目录。
-  - 定义注入方式：工业实现由 provider 原语承担（OpenAI `tool_search`/`tool_search_output`、Anthropic `tool_reference`，chapter4.md L211），定义由服务端插入；demo 用追加 tool 消息 + `tools` 数组尾部追加来模拟，机制同构（L207-211：新定义随发现结果追加到历史、保留已有定义位置）。
+| 机制 | 本 demo | Pi 的做法 | 为什么不同 |
+| --- | --- | --- | --- |
+| 曝光模式 | 模式 A≈direct、模式 B≈deferred（内存定义表） | McpExposure 四模式 codemode/deferred/direct/hidden（mcp-servers.ts:61，行为见 index.ts:9-14） | Pi 多两档：codemode 只进脚本、hidden 不可达 |
+| 启动与等待 | 无进程概念，定义即查即得 | 连接后台立即启动，首个提示只等 direct 工具（index.ts:6-8、:586-591） | 延迟的是等待而非启动 |
+| 发现方式 | select_tool 按目录名精确选择 | tool_search 对可搜索工具做 BM25 后 setActiveTools（tool.ts:306-320、:292-294） | 目录浏览不了的大库需要检索兜底（chapter4.md L188） |
+| 描述稳定 | 目录文本三轮不变 | tool_search 描述刻意不列工具清单（tool.ts:317-320） | 同为保自身前缀稳定 |
+| 定义注入 | 追加 tool 消息 + tools 数组尾部追加 | provider 原语：OpenAI tool_search / Anthropic tool_reference（chapter4.md L211） | demo 用消息模拟，机制同构（L207-211） |
+
+边界：24 个工具、单任务、单轮精确按名选择；工具库扩大后目录会膨胀到难以浏览（chapter4.md L241），需要关键词/语义检索（L188）与执行中多轮按需发现（L192-196 的 MCP-Zero、Tool Search Tool 思路）——demo 未覆盖。
+
+出处：书 `chapter4.md` L165、L171、L188、L192-196、L207-211、L229、L239、L241；Pi `pi/packages/coding-agent/src/core/mcp-servers.ts:61`、`pi/packages/coding-agent/src/extensions/mcp/index.ts:6-8、:9-14、:586-591`、`pi/packages/coding-agent/src/extensions/tool-search/tool.ts:292-294、:306-320、:317-320`。

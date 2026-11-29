@@ -2,7 +2,7 @@
 
 本实验场配合两份材料使用：书籍《AI Agent》（开源仓库：<https://github.com/bojieli/ai-agent-book>，每个 demo 的机制出处都以"章节+行号"标注在代码顶部注释与各 demo README 中）与 Pi agent（开源仓库：<https://github.com/earendil-works/pi>，TypeScript 实现的极简可扩展 agent harness，各 demo README 的"学到什么"段给出 Pi 对应文件与行号）。每个 demo 把书中一章的一个可操作机制落成一段可直接运行的 TypeScript，供对照阅读与动手改。所有 demo 零 npm 依赖，用 `node` 直接运行（`node demos/<目录>/main.ts`，在 `agent-lab/` 目录下执行；Node ≥ 23.6 可直跑 `.ts`，本实验场在 Node v26.4.0 实测）。需要 LLM 的 demo 使用本地 OpenAI 兼容端点 `http://127.0.0.1:3065/v1`（模型 `sn-deepseek-v4-1-flash-1017`，Bearer `123456789`，常量写在各 demo `main.ts` 顶部）。
 
-构建结果：49 个 demo，全部可运行。48 个在构建门控中通过（`node demos/<目录>/main.ts` 退出码 0）；**04-discovery 当时因上游 LLM 账号受限连续 3 次未通过，构建完成后已复核通过（退出码 0，实测全量声明 5390 prompt_tokens vs 目录按需加载 3178，节省 41%）**。每个 demo 目录内的 README.md 有完整使用文档（目标 / 前置 / 运行 / 预期输出 / 观察点 / 学到什么，含 Pi 对照）。章节 ↔ demo ↔ Pi 文件映射与每章「只归笔记不写码」的要点清单见 [notes/mapping.md](notes/mapping.md)；个人学习笔记模板见 [notes/_TEMPLATE.md](notes/_TEMPLATE.md)。
+构建结果：49 个 demo，全部可运行。48 个在构建门控中通过（`node demos/<目录>/main.ts` 退出码 0）；**04-discovery 当时因上游 LLM 账号受限连续 3 次未通过，构建完成后已复核通过（退出码 0，实测全量声明 5390 prompt_tokens vs 目录按需加载 3178，节省 41%）**。每个 demo 目录内的 README.md 是教学体使用文档：**30 秒版本**（一句话定理 + mermaid 图 + 前置 3 件事）→ **先做什么 / 后做什么** → **会得到什么结果**（带 `← [x]` 标注的输出样例）→ **观察什么**（按标注编号解读）→ **学习到了什么**（demo↔Pi 三列对照表 + 出处索引）。先读 30 秒版本和输出样例即可掌握全貌，细节按需展开。章节 ↔ demo ↔ Pi 文件映射与每章「只归笔记不写码」的要点清单见 [notes/mapping.md](notes/mapping.md)；个人学习笔记模板见 [notes/_TEMPLATE.md](notes/_TEMPLATE.md)。
 
 ## 目录
 

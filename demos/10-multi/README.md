@@ -1,18 +1,37 @@
-# 10-multi
+# 10-multi —— 双 worker 原子登记、无保护对照与崩溃恢复通知重放
 
-双 worker 并发提交时的原子登记（SQLite 条件 UPDATE）、无原子保护的对照（双登记）、Manager 崩溃后的通知补发与按唯一编号去重。纯 Node + node:sqlite，两个真实子进程并发跑，无 LLM 参与。
+## 30 秒版本
 
-## 目标是什么
+**定理**：抢登记只能成功一次——一条带条件的 UPDATE 同时完成检查和写入。
 
-验证书中「管理者模式：并行收尾」机制：目标是"找到一个符合条件的结果"时，验证通过后以原子操作登记第一个结果——登记操作同时满足**原子性**（两个结果同时到达，只发生一次状态转换）与**幂等性**（同一事件重复投递，沿用已有处理结果）；"锁、事务或比较并交换都可以用于保护这一步"。demo 用书 L331-344 那条 SQLite 单条条件 UPDATE 的**跨进程版**（两个真实子进程并发执行）演示正面写法；再把检查和写入拆开（先 SELECT 旧值、延迟、无条件写）演示书 L346 的预言——双登记；最后演示持久库下的交接问题（L348）：Manager 在同一笔事务里写入登记结果与待发通知，未发通知即崩溃，重启补发 acked=0 的通知，接收方按唯一编号去重、沿用上次处理结果。
+```mermaid
+sequenceDiagram
+    participant M as main.ts（主控）
+    participant A as worker 甲
+    participant B as worker 乙
+    participant D as SQLite 库
+    M->>A: spawn 并发提交（场景A）
+    M->>B: spawn 并发提交
+    A->>D: 条件 UPDATE：winner 仍为空才写入
+    D-->>A: changes=1，登记成功
+    B->>D: 同一条条件 UPDATE（后到）
+    D-->>B: changes=0，沿用已登记结果
+    Note over A,D: 场景B 对照：检查与写入拆开，两读都见 NULL
+    A->>D: 无条件写入（先到）
+    B->>D: 无条件写入（后到）
+    Note over D: 双登记：winner 只留后写者的值
+```
 
-出处：`ai-agent-book/book/chapter10.md` L327（原子性与幂等性定义句 +「锁、事务或比较并交换都可以用于保护这一步」）、L331-344（SQLite 交接示例：`UPDATE task SET winner = ? WHERE id = ? AND winner IS NULL`，claimed 即登记成功）、L346（「把检查和写入拆开，两个执行者就可能都读到空值」）、L348（同事务写通知 + 重启补发 + 凭原编号认出重发通知）；对照实验 10-4 L425-427（验证后原子登记并取消其余分支、向其余成员发 `terminate`；「消息重试也要按事件标识去重」）。
+**开始前你需要知道的 3 件事**
+
+- 原子性=两个结果同时到达只发生一次状态转换；幂等=同一事件重复投递沿用已有结果（chapter10.md L327）。
+- 书的正面写法是单条 SQLite 条件 UPDATE，claimed 即登记成功（chapter10.md L331-344）。
+- 检查与写入拆开就可能都读到空值（L346）；Manager 崩溃后凭同事务的待发通知补发（L348）。
 
 ## 先做什么
 
-- **Node ≥ 23.6**（`node` 直接运行 `.ts`；本 demo 在 **Node v26.4.0** 实测通过，`node:sqlite` 自 22.5 内置）。更早版本不支持直接运行。
-- 无需本地 LLM 服务（本 demo 不调用模型），无需网络。
-- 无需安装任何依赖（只用 `node:sqlite`、`node:child_process`、`node:fs`、`node:path` 内置模块）。
+- **Node ≥ 23.6**（`node` 直接运行 `.ts`；本 demo 在 Node v26.4.0 实测，`node:sqlite` 自 22.5 内置）。
+- 无需本地 LLM（不调用模型）、无需网络、无需安装依赖（只用 `node:sqlite`/`node:child_process`/`node:fs`/`node:path` 内置模块）。
 
 ## 后做什么
 
@@ -21,33 +40,58 @@ cd /Users/a/Downloads/agent-book/agent-lab/demos/10-multi
 node main.ts
 ```
 
-无可选参数：三个场景全自动顺序执行，总时长约 2 秒。运行产物是 `sandbox/` 下的三个 SQLite 文件库（atomic.db / racy.db / crash.db），每轮删除重建，demo 目录除 `sandbox/` 外不新增任何文件。main.ts 用 `child_process.spawn`（非 spawnSync）启动子进程，worker.ts 是两个场景的 worker 与场景 C 的 Manager 共用的子进程入口。
+- 无可选参数：三个场景自动顺序执行，总时长约 2 秒。
+- 产物是 `sandbox/` 下三个 SQLite 库（atomic.db / racy.db / crash.db），每轮删除重建，目录内不新增其他文件。
+- main.ts 用 `child_process.spawn`（非 spawnSync）起子进程；worker.ts 是两场景 worker 与场景C Manager 共用入口。
 
 ## 会得到什么结果
 
-`node main.ts` 实测输出要点（连跑 8 轮摘录）：
+```text
+# 输出要点节选（连跑 8 轮摘录；「← [x]」为本 README 标注，非 demo 输出）
+[1] 场景A 原子登记（本轮 winner=乙）
+    乙 登记成功                                        ← [a]
+    乙 重试一次：沿用已登记结果
+    甲 沿用已登记结果
+    甲 重试一次：沿用已登记结果
+    "登记成功"出现 1 次（期望恰好 1）→ ✓               ← [b]
+    "沿用已登记结果"出现 3 次（期望 3）→ ✓
+[2] 场景B 无原子保护对照
+    甲 已写入 (读到 winner=NULL)
+    乙 已写入 (读到 winner=NULL)
+    表内容 winner=甲（另一轮可能是乙：两条都写入，后写覆盖先写）    ← [c]
+    两个执行者都读到空值：2/2 → ✓
+[3] 场景C 崩溃恢复
+    [Manager] 事务已提交：登记 winner=甲 + 待发通知 n-001(乙, terminate, acked=0)   ← [d]
+    [重启#1] [补发] n-001 -> 乙: terminate（乙首次处理即停止分支、清理资源，回执丢失，[模拟] 剧本步骤）
+    [重启#2] 重复通知 n-001，沿用上次处理结果；这次回执送达，置 acked=1    ← [e]
+    [重启#3] 没有 acked=0 的待发通知，收尾完成          ← [f]
+    终态：winner=甲；notify: n-001 acked=1；notify_seen: [n-001]
+demo 完成
+```
 
-- `[1] 场景A 原子登记`：本轮示例 winner=乙，worker 输出四行——`乙 登记成功`、`乙 重试一次：沿用已登记结果`、`甲 沿用已登记结果`、`甲 重试一次：沿用已登记结果`；检查行：`"登记成功"出现 1 次（期望恰好 1）→ ✓`（原子性）、`"沿用已登记结果"出现 3 次（期望 3）→ ✓`（幂等性）。连跑 8 轮 winner 分布：甲×3、乙×5（谁赢随机），但"恰好一个登记成功"8/8 成立，8 轮全部退出码 0。
-- `[2] 场景B 无原子保护对照`：两个 worker 都打印 `已写入 (读到 winner=NULL)`，表内容 `winner=甲`（另一轮可能是乙——两条都写进去了，后写覆盖先写，即双登记）；检查行 `两个执行者都读到空值：2/2 → ✓`，8/8 轮复现书 L346 的预言。
-- `[3] 场景C 崩溃恢复`：Manager 子进程打印 `[Manager] 事务已提交：登记 winner=甲 + 待发通知 n-001(乙, terminate, acked=0)` 后立即退出（book L348 的"没来得及通知乙就退出"）；`[重启#1]` 补发 `[补发] n-001 -> 乙: terminate`，乙首次处理（停止分支、清理资源）但回执丢失（输出里以 `[模拟]` 标注）；`[重启#2]` 再次补发，打印 `重复通知 n-001，沿用上次处理结果`，这次回执送达、置 acked=1；`[重启#3]` `没有 acked=0 的待发通知，收尾完成`。最终表内容：`winner=甲；notify: n-001 acked=1；notify_seen: [n-001]`。
-- 结尾打印 `demo 完成`。
+数字稳定性：winner 身份跨轮随机（场景A 8 轮实测甲×3、乙×5；场景B 后写者赢），登记/沿用计数与场景C 终态恒定，8 轮退出码全 0；按 winner 归一化后输出逐字节一致。
 
 ## 观察什么
 
-- **原子性来自单条 SQL**：`UPDATE task SET winner = ? WHERE id = ? AND winner IS NULL`（worker.ts:28）在一个语句里同时完成"检查还没人登记"与"写入提交者"。场景A 与场景B 唯一的差别就是这条语句的写法——对照书 L327 把这类手法归为"锁、事务或比较并交换"，L346 一句正话（一条更新语句同时检查并写入）一句反话（拆开就可能都读到空值）。
-- **幂等 ≠ 原子，且有两个方向**：场景A 里赢家对同一 UPDATE 重试也 changes=0 →"沿用已登记结果"（提交方重试，书 L329"甲又重试了一次"）；场景C 里乙凭 nonce 认出重发通知、直接返回上次处理结果（投递方重发，L348）。两个方向都要幂等，收尾才闭环。
-- **谁赢不确定，登记次数确定**：跨轮对比 winner 分布（甲/乙都会赢）与"登记成功"计数（恒为 1）。收尾机制保证的是"恰好一次状态转换"，不是"某个成员赢"——与书 L346"如果乙先到，表里记下的就是乙"一致。
-- **场景B 的确定性是安排出来的**：固定 500ms 延迟（worker.ts:41）让两读必先于两写。真实系统里竞态窗口不受控，双登记是概率事件——书用"就**可能**都读到空值"（L346）而非"一定"，原因在此。
-- **busy_timeout 是必须的工程参数**（实测）：去掉 worker.ts:18 的 PRAGMA 等价重测（内联脚本、同一库、5 轮 × 2 worker）：1 个 worker 抛 `ERR_SQLITE_ERROR(database is locked)` 后退出非 0——node:sqlite 默认不装 busy handler，写锁冲突直接变成异常（worker 里未捕获就是进程崩溃）；把写事务拉宽（BEGIN 后持锁 50ms 再 COMMIT）后，后到者 100% 抛 locked。有 PRAGMA 时 SQLite 改为等待（本 demo 设 3s）再报错。书 L327"锁、事务……保护这一步"落到工程里就是这类参数。
-- **对照实验 10-4 L425-427**：n-001 的 action=terminate 即该实验"确认找到目标后，以原子操作登记结果，然后向其他运行中的成员发送 terminate，注明已采用的资料来自 agent_3"（main.ts 输出里注明资料来自甲）；notify_seen 表即"消息重试也要按事件标识去重，保证取消与汇总重复触发时仍保持一致"。
-- **场景C 的剧本事件**：重启#1 的回执丢失是 `[模拟]` 标注的剧本步骤——书 L348 的场景本身预设"即使乙已清理完毕、**只是确认消息丢了**"这个世界；第二次补发回执送达、第三次无待补发，展示 acked 状态收敛（at-least-once 投递 + 接收端去重 = 效果上的 exactly-once 处理）。
+- 看输出 [a][b]：两个 worker 同抢一个槽位，登记成功恰好 1 次——单条 UPDATE 在一个语句里完成"检查没人登记"与"写入提交者"，原子性来自 SQL 本身（chapter10.md L327/L346）。
+- 看输出 [b]：3 次"沿用"覆盖两个方向——赢家对同一 UPDATE 重试（提交方，L329）与后到者认输；场景C 乙凭编号认出重发通知（投递方，L348）。
+- 看输出 [c]：丢的是先写者的登记且全程无报错——两个检查都在写入前通过，无条件 UPDATE 后写覆盖先写（chapter10.md L346）；500ms 固定延迟（worker.ts:41）让双登记确定性复现，真实系统里它是概率事件，书用"就**可能**"。
+- 看输出 [d]：登记结果与待发通知写进同一笔事务——重启后"谁还没被通知"只能来自登记那一刻一起落盘的清单，拆两笔事务中间崩溃就没人被通知（chapter10.md L348）。
+- 看输出 [e]：重复通知凭唯一编号被认出、直接沿用上次处理结果——at-least-once 投递 + 接收端 notify_seen 去重 = 效果上的 exactly-once 处理（chapter10.md L348/L425-427）。
+- 看输出 [f]：acked 状态收敛为 1、无待补发——回执丢失那一轮是 `[模拟]` 标注的剧本步骤，对应该书"只是确认消息丢了"的预设（chapter10.md L348）。
 
 ## 学习到了什么
 
-**机制**：并行收尾三件套。①原子登记——单条条件 UPDATE（比较并交换）保证两个并发提交只发生一次状态转换；②幂等——同一提交/同一通知重复到达时沿用已有结果，覆盖提交方重试与投递方重发两个方向；③崩溃恢复——登记结果与待发通知写进**同一笔事务**（要么都落盘、要么都不落盘），每条通知带唯一编号，重启后补发 acked=0 的，接收方用 notify_seen 表按编号去重并返回上次处理结果（L348）。为什么通知要和登记同事务：Manager 先登记、再崩溃，重启后"谁知道这条通知还没发"——答案只能来自登记那一刻就一起落盘的待发清单；拆成两笔事务，中间崩溃就会登记了结果却永远没人被通知。
+| 机制 | 本 demo | Pi 的做法 | 为什么不同 |
+| --- | --- | --- | --- |
+| 编排层 | Manager + 双 worker 并行收尾 | 刻意不内置 sub-agents/plan mode（pi/README.md:19） | 编排形态差异大（管理者/辩论/群聊），留给用户按需拼装 |
+| 收尾原语 | SQLite 登记表 + 通知表 + notify_seen 去重表 | 无内置实现（pi/README.md:15-19） | 登记、幂等、通知重放是应用层协议，官方路径是 extensions/packages 自加（pi/README.md:17） |
+| 原子性来源 | 单条条件 UPDATE（比较并交换，worker.ts:28） | 无内置实现（pi/README.md:15-19） | 一句 SQL 把"谁先到"压缩成存储层一行判断 |
+| 崩溃恢复 | 登记+待发通知同事务，重启补发 acked=0（worker.ts:55-58） | 无内置实现（pi/README.md:15-19） | 崩溃点未知，只有同事务落盘的清单可据 |
+| 内核形态 | 教学专用双文件约 260 行 | minimal, extensible harness（pi/README.md:15） | demo 摊开机制；Pi 留最小内核让用户改装 |
 
-**权衡**：原子登记把"谁先到"的调度问题压缩成存储层的一行判断，代价是所有提交必须串行过同一把锁（SQLite 单写者）；busy_timeout 把"立刻失败"换成"等待"，等待又是新的权衡——写事务越长其他 worker 卡得越久（拉宽窗口实验里 100% locked 的另一面：有 PRAGMA 时它们会各自等满冲突期）。通知重放是 at-least-once：Manager 端宁可重发（acked 未确认就补），接收端负责去重（notify_seen），两侧职责分开，任何一条消息丢失都不破坏收尾——但去重依赖接收方把"已处理"持久化（notify_seen 也是表），接收方自己丢状态时协议失效。
+权衡：所有提交串行过 SQLite 单写者锁；busy_timeout（worker.ts:18）把"立刻失败"换成"等待"——写事务越长其他 worker 卡得越久。是否值得多 Agent 另算：先看反馈的信息增量（L49），质量或时间收益覆盖通信、重复计算与维护成本才扩规模（L82；成本口径 L68：集群 2700 万 token 对独立并行 650 万）。
 
-**边界**：demo 只覆盖"找到一个合格结果就收尾"这一种收尾条件；书 L350 指出若要"收集全部结果"，收尾条件不同——等所有必需分支结束并分别记录成功、失败、未完成项。SQLite 是单机单文件方案；跨机器的登记要用支持并发写的存储或外部锁服务。场景C 的回执丢失是标注的剧本事件而非真实故障注入。node:sqlite 没有 `.transaction()` 助手（本会话实测 `typeof db.transaction === "undefined"`），须手动 BEGIN/COMMIT（worker.ts:55-58）。
+边界：demo 只覆盖"找到一个合格结果就收尾"；"收集全部结果"要等所有必需分支结束并分别记录成功、失败、未完成项（chapter10.md L350）。场景C 回执丢失是标注的剧本事件。node:sqlite 无 `.transaction()` 助手，须手动 BEGIN/COMMIT；去掉 busy_timeout PRAGMA 后写锁冲突直接抛 `database is locked` 退出非 0（实测）。demo 不回答"要不要并行"——那是 L45-83 的判断题。
 
-**Pi 对照**：Pi 自述 "a minimal, extensible agent harness that you can make your own"（`pi/README.md:15`），"Adapt Pi to your workflows, not the other way around"（`pi/README.md:17`），并且 "ships with powerful defaults but **skips features like sub-agents and plan mode**. Ask Pi to build what you want, or install a package that does it your way"（`pi/README.md:19`）——Pi 刻意不做 sub-agents/计划模式这类编排层，只留可改装的最小内核（extensions/skills/packages）。理由与多 Agent 的成立条件一致：编排需求差异极大（本章就列了管理者、头脑风暴、专家小组、群聊并行广播等形态），最小内核让用户按自己的协调形态拼装；本 demo 的登记表/通知表正是一种"自己拼"的收尾原语，不属于任何 harness 内置能力。什么条件下才值得做多 Agent（chapter10.md L45-83）：L47 先问新增 Agent 带来什么——新证据、覆盖另一条搜索路径、不同专业判断，或并行执行缩短等待；L49 先检查**反馈的信息增量**；L66 增加角色应当改善证据的获取与使用；L82 以调校好的单 Agent 为基线，只有新增成员带来的质量提升或时间节省**足以覆盖通信、重复计算和维护成本**时才扩大协作规模（成本口径可对照 L68：协作集群 2700 万 token 对独立并行 650 万）。本 demo 只演示并行分支存在时的收尾原语（原子登记/幂等/通知重放），不回答"要不要并行"——那是 L45-83 的判断题，属于 Pi 留给用户拼装的那一层。
+出处：书 `ai-agent-book/book/chapter10.md` L327、L329、L331-344、L346、L348、L350、L425-427、L45-83（L47/L49/L66/L68/L82）；demo `worker.ts:18、:28、:41、:55-58`、`main.ts`；Pi `pi/README.md:15-19`。

@@ -1,58 +1,82 @@
-# 04-idempotency
+# 04-idempotency —— 执行工具的幂等键、状态查询与取消语义
 
-执行工具的幂等键、状态查询与取消语义：回执丢失不重发、同键异参被拒、键过期致重复、取消三态。
+## 30 秒版本
 
-## 目标是什么
+**定理**：同键=同一意图：回执丢失先查询，键过期重提成新单。
 
-验证书中「幂等性与取消语义」机制：助手提交订单后回执丢失，凭幂等键登记表 + 先查询目标状态，区分"已写入（不重发）"与"未写入（同键重发）"，并演示同键异参被拒、键过期 24h 后重提被当成新请求（重复下单）、取消操作按任务阶段返回三种状态。
+```mermaid
+stateDiagram-v2
+    [*] --> REG: 同键首次提交，服务端原子登记
+    state "REGISTERED 已登记" as REG
+    REG --> DUP: 回执丢失后同键同参重发
+    state "REPLAY_DEDUPED 去重复用" as DUP
+    DUP --> [*]: 复用原单，不重发
+    REG --> REJ: 同键异参
+    state "REJECTED_PARAMS 参数被拒" as REJ
+    REJ --> [*]: 报错返回
+    REG --> EXP: 键保留 24h 到期，惰性清除
+    state "EXPIRED_CLEARED 已清除" as EXP
+    EXP --> REG2: 同键重提
+    state "REGISTERED 新单（重复下单）" as REG2
+    REG2 --> [*]: 事后按业务编号核对才显形
+```
 
-出处：`ai-agent-book/book/chapter4.md` L429-441 —— 幂等键原子登记去重 L431、Stripe 同键异参拒绝 + 键保留至少 24h L433、重试前先查询目标状态 L435、「预检—确认—提交」与结果待确认 L437、取消的三种状态 L439；另 L333「提交后连接中断：先查询当前状态再决定是否重试」。
+**开始前你需要知道的 3 件事**
+
+- 幂等键由服务端原子登记去重；每次网络请求仍有各自调用 ID（chapter4.md L431）。
+- Stripe 两约定：同键异参拒绝、键保留至少 24h（chapter4.md L433）。
+- 提交后连接中断，先查询当前状态再决定是否重试（chapter4.md L333/L435）。
 
 ## 先做什么
 
-- **Node ≥ 23.6**（`node` 可直接运行 `.ts` 文件；本 demo 在 **Node v26.4.0** 实测通过）。22.6–23.5 可用 `node --experimental-strip-types main.ts`；22.0–22.17 及更早版本不支持直接运行（类型剥离默认开启始于 v22.18，v23.6 起全量默认）。此口径与仓内 01-loop/03-rag/04-guardrails/05-orchestration 的 README 一致；本机仅有 v26.4.0，旧版本路径未逐一实测。
-- 无需本地 LLM 服务（本 demo 不调用模型），无需网络
-- 无需安装任何依赖（纯内存、只用 JS 内置能力）
+- **Node ≥ 23.6**（v26.4.0 实测通过）；22.6–23.5 加 `--experimental-strip-types`。无需 LLM、无需网络、零依赖：纯内存，只用 JS 内置能力，不写任何文件。
 
 ## 后做什么
 
 ```bash
-cd /Users/a/Downloads/agent-book/agent-lab/demos/04-idempotency
-node main.ts
+cd agent-lab/demos/04-idempotency && node main.ts    # 四幕全自动，秒级，退出码 0
 ```
 
-无可选参数：内置剧本四幕全自动顺序执行，秒级跑完（远小于 2 分钟）。所有状态在内存中，不写任何文件。
+- 无可选参数；重跑输出逐字节一致（两次运行 diff 为空）。
 
 ## 会得到什么结果
 
-真实运行输出要点（`node main.ts` 实测摘录）：
+```text
+# 输出要点节选（有省略；「← [x]」为本 README 标注，非 demo 输出）
+[1] 场景准备：模拟时钟 2026-03-01T09:00:00Z｜键保留 24h｜replayPolicy="safe"｜注入一次回执丢失
+[2] 第一幕：CALL-1 超时 → 记「结果待确认」→ query(BIZ-1001) 命中 ORD-7001（键=K1 与本请求关联）
+    判定 ✅ 已确认，未重发（网络请求 1 次，重发=false）｜订单总数=1              ← [a]
+[3] 第二幕：同键同参 → deduped:true，复用 ORD-7001｜订单总数仍=1               ← [b]
+    同键改地址 → "idempotency key was used with different parameters"         ← [c]
+[4] 第三幕：EXPIRED_CLEARED 键保留 25h ≥ 24h，清除 → 同键重提 = 新单 ORD-7002
+    判定：订单总数=2｜告警：旧键清除后重提视为新请求：应先凭业务编号核对         ← [d]
+[5] 第四幕：cancel(T1) → 「停止等待」｜cancel(T2) → 「已经终止」｜cancel(T3) → 「外部操作已完成，需核对/补偿」 ← [e]
+[6] 台账：ORD-7001（PAID，创建键=K1）｜ORD-7002（SHIPPED，键过期后的重复单）
+[7] 登记表时间线：REGISTERED / REPLAY_DEDUPED / REJECTED_PARAMS / EXPIRED_CLEARED / …（带时间戳与调用 ID）
+    网络层丢回执记录：CALL-1；客户端 pending 表：空——全部闭环                  ← [f]
+```
 
-- `[1] 场景准备`：模拟时钟起点 `2026-03-01T09:00:00Z`，幂等键保留期 24h，客户端恢复策略 `replayPolicy="safe"`，网络层注入一次"回执丢失"故障。
-- `[2] 第一幕` 判定行：`判定 ✅ 已确认，未重发（网络请求 1 次，重发=false）｜订单总数=1`。轨迹显示：CALL-1 超时 → 记为「结果待确认」→ `query(BIZ-1001)` 命中 ORD-7001（幂等键=K1 与本请求关联）→ 确认成立，不重发。
-- `[3] 第二幕` 两条判定：`同键同参 → deduped:true，复用 ORD-7001｜订单总数仍=1`；同键改地址被拒，打印错误 `"idempotency key was used with different parameters"`（键 K1 已绑定 ph_281c3fbe，与本次 ph_e8e09810 不一致）。
-- `[4] 第三幕` 判定行：`键过期后同键重提被当成新请求，订单总数=2｜告警：旧键清除后重提视为新请求：应先凭业务编号核对`。时间线记录 `EXPIRED_CLEARED 键保留 25h ≥ 24h，清除`；新单 ORD-7002/BIZ-1002 与原单 ORD-7001 并存 = 重复下单。
-- `[5] 第四幕` 三行取消结果 + 判定：`cancel(T1) → 「停止等待」：已从队列移除`、`cancel(T2) → 「已经终止」：已终止并回收`、`cancel(T3) → 「外部操作已完成」：外部操作已完成，需核对/补偿`。
-- `[6] 订单台账`：ORD-7001（PAID，创建键=K1）、ORD-7002（SHIPPED，键过期后的重复单），订单总数=2。
-- `[7] 幂等键登记表时间线`：REGISTERED / REPLAY_DEDUPED / REJECTED_PARAMS / EXPIRED_CLEARED / REGISTERED / ORDER_STATE 各事件带时间戳与调用 ID；`网络层丢回执记录：CALL-1`；登记表现状、客户端 pending 表（空——全部闭环）。
-- 结尾打印 `demo 完成`；重跑输出逐字节一致（已用 `diff` 验证两次运行）。
+输出逐字节确定（两次运行 diff 一致），无模型变量。
 
 ## 观察什么
 
-- **重发与否的分岔点**：第一幕 timeout 后，客户端不是重发，而是先 `query(BIZ-1001)`——对照书中「提交后若连接中断……恢复时可先查询该订单的当前状态，再决定是否重试」「只凭一次读取就重新提交，仍有可能把同一操作做两遍」（L333）与「重试前还可以查询目标状态」（L435）。
-- **`replayPolicy="never"` 保守路径在默认剧本中不可达（诚实地读，别期待跑出来）**：该分支（main.ts:197-198）位于两处 query 命中分支（main.ts:186-194）之后，而 demo 的故障模型是"服务端先生效、再丢回执"（main.ts:61-62 `FaultyNetwork.send`）——timeout 后 `query(businessId)` 必命中订单，"查询未命中→重发 / never"两条后置分支在四幕中均走不到。实测：把 main.ts 中该字段翻转为 `"never"` 后输出与默认运行逐字节一致（`diff` 为空）。该字段作为代码阅读项对照 pi 的 `replay?: "never" | "safe"`（见「学习到了什么」）；要真正观察 never 路径需改故障模型（如"连接拒绝：请求未达服务端，op 不执行"），超出本 demo 范围。
-- **Stripe 的两个约定**（L433）：第二幕同键**异参**被拒（参数一致性）与第三幕键保留 **24h** 到期后同键重提被当新请求（保留期限）——两个约定共同决定幂等键的实际保护范围。
-- **24h 边界**：登记表是惰性清扫（随下一次请求触发清除），第三幕时间线里 `EXPIRED_CLEARED` 与重新 `REGISTERED` 发生在同一时刻；重复单不是靠服务端报错发现的，而是事后 `query(BIZ-1001)` 核对原业务编号才显形。
-- **timeout ≠ 失败**：第一幕客户端凭"未收到回执"推不出服务端状态（L333/L437），任务先记为「结果待确认」并保存请求标识 CALL-1。注意观察的边界：非空「结果待确认」仅存在于 `submitOrder` 同步方法体内部（main.ts:181 登记、main.ts:187 随即确认删除），剧本两处打印 pending 表（main.ts:283、main.ts:352）都已是空态——读者经由第一幕轨迹行「记为『结果待确认』，保存请求标识 CALL-1」间接读到该状态，无法在 pending 表上看到从有到无的过程（要看到非空表项需在调用中途暂停，同步 demo 中不可行）。
-- **每次网络请求有独立调用 ID**（L431）：CALL-1 超时、CALL-2/CALL-4 收到回执、CALL-3 被拒，时间线可逐条追查。
-- **取消三态的判定依据是任务阶段而非取消请求本身**（L439）：同为 cancel，队列中→"停止等待"、本地进程→"已经终止"、外部效果已发生→"外部操作已完成，需核对/补偿"。
-- **对比项**：第一幕（查询后确认，订单总数=1）vs 第三幕（未核对直接重提，订单总数=2）——同一客户端、同一键，唯一的差别是登记表里键还在不在。
+- 看输出 [a]：timeout 后客户端不重发，先 `query(BIZ-1001)`——「提交后连接中断，恢复时先查询当前状态再决定是否重试」（chapter4.md L333/L435）；只凭一次读取就重新提交，仍有可能把同一操作做两遍。
+- 看输出 [a][f]：「结果待确认」只存在于 submitOrder 方法体内（main.ts:181 登记、:187 确认后删除），两处打印 pending 表（main.ts:283、:352）已是空态——同步 demo 无法中途暂停观察非空表项。
+- 看输出 [b][c]：同键同参 deduped:true 复用原单（[b]）、同键异参被拒（[c]）——Stripe 约定第一半：键绑定参数一致性（chapter4.md L433）。
+- 看输出 [d]：键过期重提=新单——Stripe 约定第二半：保留期限（chapter4.md L433）。重复单不靠服务端报错发现，事后 `query(BIZ-1001)` 核对原业务编号才显形；惰性清扫使 EXPIRED_CLEARED 与重新 REGISTERED 同刻发生。
+- 看输出 [e]：取消三态按任务阶段判定，不按取消请求本身——队列中/本地进程/外部已生效对应三种回话（chapter4.md L439）。
+- 看输出 [f]：pending 表空=全部闭环——never 分支默认不可达（main.ts:197-198）：故障模型是「先生效再丢回执」，query 必命中；实测翻转该字段输出逐字节不变，要观察需改故障模型（如连接拒绝）。
 
 ## 学习到了什么
 
-**机制**：幂等键把"同一操作"从网络层面（每次请求都不同）提升到业务层面（同键=同一意图），服务端原子登记 key→{paramsHash, orderId, state}，去重发生在建单之前（L431）。客户端把 timeout 处理成「结果待确认」：先按业务编号查询目标状态，查到与本键关联的订单就确认不重发，查不到才带同键同参重发（L435/L437）。
+| 机制 | 本 demo | Pi 的做法 | 为什么不同 |
+| --- | --- | --- | --- |
+| 恢复策略声明 | 客户端字段 replayPolicy="safe" | 工具声明 replay?: "never"/"safe"，注释=结果未知效果的恢复策略（types.ts:501-502） | 同一策略在 Pi 是工具接口的一部分 |
+| 意图持久化 | pending 表在内存，进程退出即失忆 | 执行前 commitIntent 把意图落盘（durable/src/harness/tool.ts:207） | 跨崩溃重启仍可裁决 |
+| 重放门槛 | safe 且依赖服务端幂等键兜底 | 落盘策略与当前声明都为 safe 才重跑（tool.ts:236-243） | 双重确认，避免按单方声明误重放 |
+| 默认策略 | 默认 safe | 默认 unsafe，`tool.replay ?? "unsafe"`（tool.ts:207） | 不声明就永不重放；demo 演示工具自带幂等键才敢默认 safe |
+| 服务端去重 | 单线程内存方法体原子登记 | 书 L435 要求唯一约束、条件更新或服务端幂等 | demo 无并发窗口，工业必须防「查询后、提交前」竞争 |
 
-**权衡**：重发的安全性不是客户端单方面声明的——`replayPolicy="safe"` 成立的前提是服务端有幂等键去重兜底；没有幂等键时只能 `"never"`（不重发，转人工）。同理，"先查询再重试"有并发窗口（查询后、提交前别人可能先提交），书中明确还需要唯一约束、条件更新或服务端幂等支持（L435）——demo 里原子登记由单线程内存方法体充当，工业实现必须靠数据库唯一约束/事务。
+边界：键清除后同键重提被当新请求且服务端不报错（第三幕），只能凭业务编号核对——「隔了几天才恢复任务的助手，应先凭业务编号核对上一笔操作」（chapter4.md L433）；外部效果一旦发生，「取消」退化为「核对/补偿」（L439）。
 
-**边界**：幂等键保护有保质期——键清除后同键重提被当成新请求（第三幕，总数=2），且服务端不会报错，只能凭业务编号核对发现（L433「隔了几天才恢复任务的助手，应先凭业务编号核对上一笔操作」）；取消语义由任务阶段决定，外部效果一旦发生，"取消"就退化为"核对/补偿"（L439）。
-
-**Pi 对照**：pi 给工具声明了同一种恢复策略——`pi/packages/agent/src/types.ts:501-502` `replay?: "never" | "safe"`，注释即「Recovery policy for an effect whose durable intent exists but whose outcome is unknown」（持久意图已存在、结果未知的效果）。工业实现的两点差异：① pi 在执行**前**把意图落盘——`pi/packages/durable/src/harness/tool.ts:207` `commitIntent(runtime, { phase: "execute", arguments: final, replay: tool.replay ?? "unsafe" }, context)`，崩溃重启后恢复时只在"落盘策略与当前工具声明都为 safe"才重跑 execute（`pi/packages/durable/src/harness/tool.ts:236-243`，注释「Recovery after intent: rerun only when the stored and the current policy both say `safe`」）；demo 是同进程内存重试循环，pending 表不落盘、进程退出即失忆。② pi 的默认策略是 `unsafe`（不声明就不许重放），demo 默认 `safe`——因为演示工具自带服务端幂等键；若把 OrderServer 换成无幂等键的系统，demo 客户端同样应退回 `never` 路径（main.ts:197-198 分支存在，但在默认剧本中不可达，见「观察什么」首条说明）。
+出处：书 `chapter4.md` L333、L429-441（L431 原子登记、L433 Stripe 两约定、L435 先查询再重试、L437 结果待确认、L439 取消三态）；Pi `pi/packages/agent/src/types.ts:501-502`、`pi/packages/durable/src/harness/tool.ts:207、:236-243`；demo `main.ts:61-62、:181、:187、:197-198、:283、:352`。
