@@ -137,10 +137,6 @@ function apiErrorOf(msg: string, resetAt: number): ApiError {
 // 避免一条异常路径把 demo 挂起太久。
 /** 冷却等待量：reset_at + 2s 缓冲 − 现在；无 reset_at、已过期或超出上限则不等待 */
 function waitMsFor(resetAt: number): number { if (resetAt <= 0) return 0; const delta = resetAt + 2000 - Date.now(); return delta > 0 && delta <= COOLDOWN_WAIT_CAP_MS ? delta : 0; }
-/** 机会式读取缓存命中字段：部分路由暴露 cached_tokens，未暴露返回 -1 */
-function cachedOf(u?: UsageShape): number {
-  return typeof u?.prompt_tokens_details?.cached_tokens === "number" ? u.prompt_tokens_details.cached_tokens : -1;
-}
 // 非流式路径：计时从发出请求到收完整个响应体；错误体可能是任意格式（网关 JSON / 上游文本），parse 失败兜底为 {}，
 // 错误消息截 160 字符只留摘要；reset_at 被抽出放进 ApiError，供上层做冷却感知重试；usage 机会式捕获缓存字段。
 async function chatOnce(model: string, messages: unknown[], tools: ToolDef[]): Promise<Sample> {

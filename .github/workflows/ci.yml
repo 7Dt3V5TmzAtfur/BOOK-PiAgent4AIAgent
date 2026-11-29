@@ -1,0 +1,25 @@
+# agent-lab CI：只跑确定性 demo（./run-all.sh 默认模式，纯本地、无网络依赖）。
+# LLM demo 不在 CI 跑 —— runner 上没有本地端点 127.0.0.1:3065；需要时在本机执行 ./run-all.sh --include-llm。
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  deterministic-demos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run deterministic demos
+        run: ./run-all.sh

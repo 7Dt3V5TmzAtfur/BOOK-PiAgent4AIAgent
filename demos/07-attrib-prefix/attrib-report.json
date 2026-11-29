@@ -1,6 +1,6 @@
 {
   "demo": "07-attrib-prefix",
-  "generatedAt": "2026-11-28T10:11:30.008Z",
+  "generatedAt": "2026-11-29T08:18:02.829Z",
   "llm": "无（轨迹为预置夹具，归因规则与前缀检查全部确定性）",
   "source": "chapter7.md L380-400 + L411-414 + L420-432 + L461-491",
   "firstErrorScan": {

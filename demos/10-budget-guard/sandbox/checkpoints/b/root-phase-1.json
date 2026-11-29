@@ -2,6 +2,6 @@
   "task": "root",
   "depth": 1,
   "spentSoFar": 40,
-  "atMs": 4,
+  "atMs": 3,
   "phase": "第 1 段工作完成（spend → checkpoint → sleep 安全点）"
 }

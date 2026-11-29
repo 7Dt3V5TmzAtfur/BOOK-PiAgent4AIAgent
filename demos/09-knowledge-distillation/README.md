@@ -30,7 +30,7 @@ flowchart TB
 node main.ts
 ```
 
-- 无参数：8 条内置用例（提炼集 T1/T2 + held-out H1–H6）自动执行，约 0.4 秒。入口 `main.ts` 是薄壳（8 行），机制本体在 `distill.ts`（375 行）。
+- 无参数：8 条内置用例（提炼集 T1/T2 + held-out H1–H6）自动执行，约 0.4 秒。单文件：机制本体在 `main.ts`（376 行）。
 - 退出码：6 项自查全 PASS 为 0；重跑输出逐字一致（已 diff 验证）。产物写 demo 目录 `out/` 共 6 个文件。
 
 ## 会得到什么结果
@@ -73,4 +73,4 @@ node main.ts
 
 边界：模拟器是内置纯函数（超时行为、B 的过期子集写死），验证的是提炼流程的形状，不是真实超时分布的统计结论。规则执行器只覆盖单步任务族 price-query，多步任务的例外发现（chapter9.md L102）未在此模拟。本 demo 与 05-error-recovery 互补：那边管单次运行内的即时失败，这边管跨运行的经验固化。
 
-出处：书 `chapter9.md` L84、L88、L90、L96-100、L102、L104；Pi `pi/packages/coding-agent/src/core/package-manager.ts:262-268、:280-288`；demo 内部 `main.ts`（8 行薄壳）、`distill.ts`（375 行机制本体）。
+出处：书 `chapter9.md` L84、L88、L90、L96-100、L102、L104；Pi `pi/packages/coding-agent/src/core/package-manager.ts:262-268、:280-288`；demo 内部 `main.ts`（376 行，单文件机制本体）。

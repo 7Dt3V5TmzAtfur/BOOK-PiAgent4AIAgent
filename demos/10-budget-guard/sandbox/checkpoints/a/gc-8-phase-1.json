@@ -2,6 +2,6 @@
   "task": "gc-8",
   "depth": 3,
   "spentSoFar": 40,
-  "atMs": 7,
+  "atMs": 8,
   "phase": "第 1 段工作完成（spend → checkpoint → sleep 安全点）"
 }

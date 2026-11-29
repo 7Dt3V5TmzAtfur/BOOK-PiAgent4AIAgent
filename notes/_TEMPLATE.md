@@ -58,3 +58,5 @@
 1.
 2.
 3.
+
+可从 notes/quiz/chNN.md 取题自测

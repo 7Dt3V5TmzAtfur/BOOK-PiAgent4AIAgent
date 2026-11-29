@@ -2,7 +2,7 @@
 
 本实验场配合两份材料使用：书籍《AI Agent》（开源仓库：<https://github.com/bojieli/ai-agent-book>，每个 demo 的机制出处都以"章节+行号"标注在代码顶部注释与各 demo README 中）与 Pi agent（开源仓库：<https://github.com/earendil-works/pi>，TypeScript 实现的极简可扩展 agent harness，各 demo README 的"学到什么"段给出 Pi 对应文件与行号）。每个 demo 把书中一章的一个可操作机制落成一段可直接运行的 TypeScript，供对照阅读与动手改。所有 demo 零 npm 依赖，用 `node` 直接运行（`node demos/<目录>/main.ts`，在 `agent-lab/` 目录下执行；Node ≥ 23.6 可直跑 `.ts`，本实验场在 Node v26.4.0 实测）。需要 LLM 的 demo 使用本地 OpenAI 兼容端点 `http://127.0.0.1:3065/v1`（模型 `sn-deepseek-v4-1-flash-1017`，Bearer `123456789`，常量写在各 demo `main.ts` 顶部）。
 
-构建结果：49 个 demo，全部可运行。48 个在构建门控中通过（`node demos/<目录>/main.ts` 退出码 0）；**04-discovery 当时因上游 LLM 账号受限连续 3 次未通过，构建完成后已复核通过（退出码 0，实测全量声明 5390 prompt_tokens vs 目录按需加载 3178，节省 41%）**。每个 demo 目录内的 README.md 是教学体使用文档：**30 秒版本**（一句话定理 + mermaid 图 + 前置 3 件事）→ **先做什么 / 后做什么** → **会得到什么结果**（带 `← [x]` 标注的输出样例）→ **观察什么**（按标注编号解读）→ **学习到了什么**（demo↔Pi 三列对照表 + 出处索引）。先读 30 秒版本和输出样例即可掌握全貌，细节按需展开。章节 ↔ demo ↔ Pi 文件映射与每章「只归笔记不写码」的要点清单见 [notes/mapping.md](notes/mapping.md)；个人学习笔记模板见 [notes/_TEMPLATE.md](notes/_TEMPLATE.md)。
+构建结果：49 个 demo，全部可运行。48 个在构建门控中通过（`node demos/<目录>/main.ts` 退出码 0）；**04-discovery 当时因上游 LLM 账号受限连续 3 次未通过，构建完成后已复核通过（退出码 0，实测全量声明 5390 prompt_tokens vs 目录按需加载 3178，节省 41%）**。每个 demo 目录内的 README.md 是教学体使用文档：**30 秒版本**（一句话定理 + mermaid 图 + 前置 3 件事）→ **先做什么 / 后做什么** → **会得到什么结果**（带 `← [x]` 标注的输出样例）→ **观察什么**（按标注编号解读）→ **学习到了什么**（demo↔Pi 三列对照表 + 出处索引）。先读 30 秒版本和输出样例即可掌握全貌，细节按需展开。章节 ↔ demo ↔ Pi 文件映射与每章「只归笔记不写码」的要点清单见 [notes/mapping.md](notes/mapping.md)；个人学习笔记模板见 [notes/_TEMPLATE.md](notes/_TEMPLATE.md)。学习配套三件：[notes/pi-reading-guide.md](notes/pi-reading-guide.md)（每章的 Pi 源码定点导读：读什么/回答什么/几分钟）、[notes/quiz/](notes/quiz/README.md)（每章 3 道自测题，先答后翻）、[notes/review-checklist.md](notes/review-checklist.md)（1/3/7/21 天间隔复习清单）。回归与 CI：`./run-all.sh` 一键跑 32 个确定性 demo（约 20 秒，`--include-llm` 连 LLM demo）；push 时 [.github/workflows/ci.yml](.github/workflows/ci.yml) 自动回归。demo 与笔记中引用的 `chapterN.md:行号` 指向书稿本地路径 `../ai-agent-book/book/`（开源仓库 github.com/bojieli/ai-agent-book），行号以本实验场使用的版本为准，上游更新后可能漂移。
 
 ## 目录
 
@@ -60,7 +60,7 @@
 | **第 9 章** 持续进化：经验→知识/指令/程序/参数四类更新 | | | | |
 | demos/09-skill-evolution | 失败轨迹→SKILL.md→注入前后成功率对比（指令类更新） | `node demos/09-skill-evolution/main.ts` | 是（无回退） | 测试通过 |
 | demos/09-trajectory-verifier | 三层轨迹验证器（结果/过程/质量）：逐维度+证据 vs 仅总分 的定位能力对比 | `node demos/09-trajectory-verifier/main.ts` | 是（`--no-llm` 可离线；带回退） | 测试通过 |
-| demos/09-knowledge-distillation | 经验沉淀为知识：五步流程 + 支持/反驳证据聚合改变规则形状（确定性） | `node demos/09-knowledge-distillation/main.ts`（转发 distill.ts） | 否 | 测试通过 |
+| demos/09-knowledge-distillation | 经验沉淀为知识：五步流程 + 支持/反驳证据聚合改变规则形状（确定性） | `node demos/09-knowledge-distillation/main.ts`（单文件） | 否 | 测试通过 |
 | demos/09-retry-policy | 不可重试错误后反复调用：Prompt 提醒 vs 程序重试/熔断策略（实验 9-6） | `node demos/09-retry-policy/main.ts`（`--replay` 强制回放） | 是（带回退） | 测试通过 |
 | demos/09-memory-versioning | 只追加 vs 版本化替换的记忆更新 + 表9-3 分层评估（实验 9-9 确定性复刻） | `node demos/09-memory-versioning/main.ts` | 否 | 测试通过 |
 | **第 10 章** 多 Agent 协作：登记、锁、评审循环、预算、交接 | | | | |
@@ -69,6 +69,8 @@
 | demos/10-review-loop | 提议者—审核者循环：外部证据、可定位反馈与完成证据检查 | `node demos/10-review-loop/main.ts` | 否 | 测试通过 |
 | demos/10-budget-guard | 循环失控护栏：预算账本、取消传播与双强度终止 | `node demos/10-budget-guard/main.ts` | 否（常量仅备查，未使用） | 测试通过 |
 | demos/10-handoff-chain | 去中心化任务包交接：进展判定、卡住熔断与三要素交接记录 | `node demos/10-handoff-chain/main.ts` | 否 | 测试通过 |
+| **综合实验** | | | | |
+| demos/99-capstone | 综合闭环：执行→评估→归因→提炼 SKILL.md→注入复评（01-loop+04-tool-pipe+07-eval+09-skill-evolution 四机制串联），学完这四个后再做 | `node demos/99-capstone/main.ts` | 是（无回退） | 测试通过 |
 
 ## 备注
 
