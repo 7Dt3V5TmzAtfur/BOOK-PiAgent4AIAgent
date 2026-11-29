@@ -2,15 +2,28 @@
 
 > 面向 agent-lab 学习者的"定点对照"手册：学完每章 demo 后，按本手册去读 Pi 对应实现。所有 `文件:行号` 均取自 `notes/mapping.md` 与各 demo README 的 Pi 对照段（2026-11-28 已两轮核对；Pi 快照在 `/Users/a/Downloads/agent-book/pi/`）。凡手册未给行号的文件（文件级引用），表示只做定性浏览、不进行段细读。
 
-## 怎么用本手册
+## 单章学习动线
 
-1. 本手册只回答三件事：去 Pi 哪里读、重点看什么、要能回答什么。观察点编号（如 [b]）的定义都在对应 demo README 的「观察什么」段。
-2. 配合 `notes/_TEMPLATE.md` 的「④ Pi 对照」段：读完某一步，把「Pi 的做法 vs 你 demo 的做法」差异填进该章笔记，每章至少 3 条。
-3. 节奏固定：**读一步 → 回 demo 跑对应观察点 → 能答出自检问题再进下一步**。先跑过 demo 再读 Pi，效率最高。
-4. 自检问题答不出就停下重读——每个问题都能从该行段直接得到答案，不需要发挥。
-5. 时长按「约 200 行核心段 10 分钟」粗估，只算读源码；回跑 demo 另计（每个 demo 1~3 分钟）。
-6. 行号对应 2026-11-28 的 Pi 快照。上游漂移后，按行段里的关键词（函数名、注释原句）搜索定位，别按行号硬找。
-7. Pi 的入口文档是 `packages/coding-agent/docs/how-pi-works.md`（49 行）——进任何源码前先读它。
+本手册是这条动线中「读 Pi」那一步的地图；整章动线如下，以第 1 章为例：
+
+1. **读章**：`../ai-agent-book/book/chapter1.md` 的本章核心节（带 1~2 个读前钩子，见各章节头），10~20 分钟。
+2. **跑 demo**：`node demos/01-loop/main.ts`，对照 README 的输出样例与标注观察，5 分钟。
+3. **读 Pi**：按本手册第 1 节的阅读顺序定点读，15~30 分钟。
+4. **写笔记**：`notes/_TEMPLATE.md` 八段逐段填写（末尾有填好的第 1 章示例，写之前先读它对照标准），20~30 分钟。
+5. **自测**：`notes/quiz/ch01.md` 三题，先答后翻（提示 → 答案要点，对照逐条打勾），5 分钟。
+6. **复习**：`notes/review-checklist.md` 第 1 章那一行填上今天日期，1 分钟。
+
+- 合计约 60~90 分钟/章，一天一章；③的时长按「约 200 行核心段 10 分钟」粗估，只算读源码。
+- ②③⑤的顺序不可换：先亲手跑、再读工业实现、最后自测提取——先跑过 demo 再读 Pi，效率最高。
+- 读到哪一步卡住就回上一步：自检问题答不出就停下重读，每个问题都能从对应行段直接得到答案，不需要发挥。
+
+另有三条贯穿全书的约定：
+
+- 观察点编号（如 [b]）的定义都在对应 demo README 的「观察什么」段，跑 demo 与读行段时对号入座。
+- 笔记 ④ 每章至少填 3 条「Pi 的做法 vs 你 demo 的做法」差异。
+- 行号对应 2026-11-28 的 Pi 快照；上游漂移后，按行段里的函数名、注释原句搜索定位，别按行号硬找。
+
+以下各节是第③步的地图，每章节头的「读前钩子」服务于第①步；进任何源码前仍先读 `packages/coding-agent/docs/how-pi-works.md`（49 行，见下节）。
 
 ## Pi 包地图：分层与构建顺序
 
@@ -61,6 +74,8 @@ flowchart TB
 
 ## 第 1 章：Agent 三要素与 ReAct 循环
 
+**读前钩子**：读 §ReAct 循环前先看 01-loop 的 30 秒版本——为什么轮 2 打印 messages=6 而不是 7？停止条件靠什么字段？
+
 **Pi 侧主角**：`pi/packages/agent/src/agent-loop.ts`（952 行）——全书引用密度最高的单个文件，第 1、2、4、6 章都会回到它。
 
 **阅读顺序**
@@ -83,6 +98,8 @@ flowchart TB
 ---
 
 ## 第 2 章：上下文工程——前缀稳定、Skills、压缩
+
+**读前钩子**：读章前先看两个 30 秒版本——02-kv-cache：两组 prompt_tokens 合计同为 15301（差 0），B 组为什么还是慢 +902 ms？02-compactor：1537 才触发压缩、且压缩后原文仍 36/36 可回查——"投影不是删除"是什么意思？
 
 **Pi 侧主角**：agent 包的 declareToolChanges ＋ coding-agent 包的 skills / compaction / session-manager。
 
@@ -108,6 +125,8 @@ flowchart TB
 
 ## 第 3 章：用户记忆与知识库——Pi 无对应实现
 
+**读前钩子**：读章前先看两个 30 秒版本——03-rag：BM25 前三 c3/c9/c11，RRF 融合后为什么变成 c3/c4/c5？03-memory：UPDATE 覆盖后旧值整体入 history、活跃库查不到，换来的是什么、代价是什么？
+
 > Pi 没有记忆系统，也没有 RAG/向量检索子系统。它对"知识"的全部接入是文件系统：AGENTS.md 类上下文文件＋按需加载的 skill 正文——正是书 ch3 §文件系统范式（L544-570）所说的范式的最小实现。本章"阅读顺序"改为**读什么替代材料**。
 
 **替代材料**
@@ -129,6 +148,8 @@ flowchart TB
 ---
 
 ## 第 4 章：工具——ACI、校验、MCP、幂等
+
+**读前钩子**：读章前先看两个 30 秒版本——04-tool-pipe：模型发 "42" 给 integer 参数为什么被放行还留转换轨迹，发 "abc" 却被点号路径错误拦下？04-mcp：协议名 echo 与注册名 mcp__demo__echo 为什么分两个命名空间，get-weather 2 这类名字替换后撞名了怎么办？
 
 **Pi 侧主角**：agent 包的 AgentTool 接口 ＋ ai 包的校验层 ＋ mcp 包 ＋ durable 包的工具意图层。
 
@@ -153,6 +174,8 @@ flowchart TB
 ---
 
 ## 第 5 章：Coding Agent——工具实现、编辑消歧、护栏、恢复
+
+**读前钩子**：读章前先看两个 30 秒版本——05-coding-tools：bash 输出 2616 字符触发截断，为什么丢中段、把 MISSING 与 exit code 留在结尾？05-edit-routes：oldText "timeout = 30" 命中第 4、10 行被拒，为什么文件保持原样？
 
 **Pi 侧主角**：coding-agent 的 `core/tools/` 目录 ＋ agent 包的两层拦截钩子 ＋ ai 包的重试分层。
 
@@ -181,6 +204,8 @@ flowchart TB
 
 ## 第 6 章：交互扩展——双队列、接入、崩溃恢复
 
+**读前钩子**：读章前先看两个 30 秒版本——06-events：同一批 A1/A3 进 steering 队列轮 2 就被看见、改入 followUp 要等 run1 结束才启动 run2，差异到底在哪？06-recovery：确认前崩溃后 SQS 第二次投递同一条消息，为什么该消息的事件数仍是 1？
+
 **Pi 侧主角**：agent 包的 `agent.ts`（Agent 有状态封装）＋ durable 包（其 README 本身就是行为规格）。
 
 **阅读顺序**
@@ -203,6 +228,8 @@ flowchart TB
 ---
 
 ## 第 7 章：评估——Pi evals 是 vitest harness 思路
+
+**读前钩子**：读章前先看两个 30 秒版本——07-env-reset：runB 跳过复位后零操作得满分、连"测速证据"都跟着泄漏，为什么说假阳性比崩溃更危险？07-paired-stats：成功率 50%→75% 看似大胜，四格表 only-A 那一格装着什么？
 
 > 先立结论：**书里的 judge 与 pass@k/pass^k 是方法论，Pi 里没有对应实现。** Pi 的 evals 包给的是三样东西：vitest 壳（describeEval 把 eval case 当 `it` 跑）、隔离 harness（把 AgentSession 包进一次性环境）、0~1 分容器（report.ts 的 score 校验）。四档 rubric、幻觉否决、Pass@k 统计口径都在你的 demo 里。
 
@@ -229,6 +256,8 @@ flowchart TB
 
 ## 第 8 章：模型后训练——Pi 无对应实现，读轨迹格式
 
+**读前钩子**：读章前先看两个 30 秒版本——08-sft-export：10 条 entry 只走出 8 条消息的样本，e4 与 e6 各因什么被排除？08-loss-mask：同为 JSON，assistant 的调用参数全额计分，环境返回的订单 80 字符为什么计 0？
+
 > Pi 没有任何训练代码。本章"阅读顺序"改为**读什么替代材料**：把 session-manager 的 entry 结构当**轨迹格式素材**——它是"导出 SFT 样本"的原料形态；loss mask 计分规则、偏好对构造都是书的方法论，由 demo 自己实现。
 
 **替代材料**
@@ -250,6 +279,8 @@ flowchart TB
 ---
 
 ## 第 9 章：持续进化——skills 与 packages 是 Pi 的"经验更新"载体
+
+**读前钩子**：读章前先看两个 30 秒版本——09-skill-evolution：注入后常驻上下文为什么只有三行元数据，模型却能第 1 轮就精准 read_file SKILL.md？09-memory-versioning：只追加组激活率 5/5、遵循率 100%，更新有效率为什么是 0%？
 
 **Pi 侧主角**：skills.ts ＋ package-manager.ts——Pi 的进化机制就是"指令类更新（skills/prompts）＋程序类更新（extensions/packages）"，**没有灰度/验证发布机制**（09-skill-evolution README 已写明这条差距）。
 
@@ -275,6 +306,8 @@ flowchart TB
 ---
 
 ## 第 10 章：多 Agent 协作——Pi 的回答是"不做"
+
+**读前钩子**：读章前先看两个 30 秒版本——10-multi：两个 worker 同抢一个槽位，"登记成功"为什么恰好 1 次、其余 3 次都是"沿用已登记结果"？10-review-loop：宣称 2/2、独立取证 0/2，审核者凭什么推翻"全部完成"？
 
 **Pi 侧主角**：pi/README.md 本身——本章要读的是 Pi 的立场声明，材料最少，这正是结论。
 
